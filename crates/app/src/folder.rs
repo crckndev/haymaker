@@ -348,7 +348,10 @@ pub fn open(folder: &Path) -> Option<Library> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    // Not everything, because the interface library has a `test` of its own.
+    use super::{drives, move_all};
+    use futures::channel::mpsc::unbounded;
+    use std::path::PathBuf;
 
     fn place(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));

@@ -149,7 +149,7 @@ fn half(value: f32) -> u16 {
     if power <= 0 {
         return 0;
     }
-    let rounded = (bits >> 12 & 0x7ff) + 1 >> 1;
+    let rounded = ((bits >> 12 & 0x7ff) + 1) >> 1;
     ((power as u32) << 10) as u16 + rounded as u16
 }
 

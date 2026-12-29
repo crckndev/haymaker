@@ -135,7 +135,7 @@ impl Watch {
             let enabled = EnableTraceEx2(
                 session,
                 &PICTURES,
-                EVENT_CONTROL_CODE_ENABLE_PROVIDER.0 as u32,
+                EVENT_CONTROL_CODE_ENABLE_PROVIDER.0,
                 u8::MAX,
                 EVENTS,
                 0,
