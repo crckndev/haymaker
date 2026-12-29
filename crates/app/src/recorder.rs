@@ -333,18 +333,17 @@ pub fn microphones(cx: &App) -> Vec<(String, String)> {
     recorder(cx).read(cx).microphones.clone()
 }
 
+pub fn turn_on(cx: &mut App) {
+    recorder(cx).update(cx, |r, _| r.off = false);
+    if let Some(reach) = cx.try_global::<Reach>().filter(|reach| reach.start) {
+        start(&reach.settings);
+    }
+}
+
 /// What can be done right now, for the menu at the top.
 pub fn entries(cx: &App) -> Vec<Entry> {
     let Some(told) = recorder(cx).read(cx).told.clone() else {
-        return vec![
-            Entry::new("Turn the recorder on", |_, cx| {
-                recorder(cx).update(cx, |r, _| r.off = false);
-                if let Some(reach) = cx.try_global::<Reach>().filter(|reach| reach.start) {
-                    start(&reach.settings);
-                }
-            })
-            .icon("power"),
-        ];
+        return vec![Entry::new("Turn the recorder on", |_, cx| turn_on(cx)).icon("power")];
     };
     let entry = |label: String, picture: &'static str, request: Request| {
         Entry::new(label, move |_, cx| ask(cx, &request)).icon(picture)

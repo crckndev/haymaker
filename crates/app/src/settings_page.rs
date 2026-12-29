@@ -1068,21 +1068,29 @@ impl SettingsPage {
                 .child(div().mt(px(10.)).child(heading(value).text_size(px(20.))))
                 .child(div().text_color(theme::text_muted()).child(name))
         };
-        let tiles = status
+        let tiles: Vec<_> = status
             .numbers()
             .into_iter()
-            .map(|(picture, value, name)| tile(picture, value, name));
+            .map(|(picture, value, name)| tile(picture, value, name))
+            .collect();
+        let off = tiles.is_empty().then(|| {
+            div()
+                .rounded(theme::PANEL_CORNER)
+                .bg(theme::panel())
+                .child(row(
+                    "It is off",
+                    "While it runs, this shows how much memory and processor time it needs",
+                    Button::new("recorder on", "Turn on")
+                        .icon("power")
+                        .on_click(|_, _, cx| recorder::turn_on(cx)),
+                ))
+        });
         vec![
             div()
                 .mt(px(26.))
                 .child(heading("The recorder right now").mb(px(10.)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(12.))
-                        .children(tiles.collect::<Vec<_>>()),
-                ),
+                .child(div().flex().flex_wrap().gap(px(12.)).children(tiles))
+                .children(off),
             cost::section(cx),
             section("Other recorders", others::rows()),
             section(
