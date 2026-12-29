@@ -12,6 +12,8 @@ Everything for other hardware is written, but not proven.
 
 - **Saves what just happened.** A tap on F9 saves the last 30 seconds, holding it saves two
   minutes. All keys and lengths can be changed.
+- **Listens, if you want.** Say the name and "clip that". It uses the speech recognition of
+  Windows, and nothing you say leaves the PC.
 - **Clips by itself.** Counter-Strike 2 reports kills through Valve's Game State Integration.
   Rainbow Six Siege and Fortnite are read from the replays that they write. In every other game,
   loud moments can be found by their sound.
@@ -57,6 +59,7 @@ for personal details and secrets. `cargo xtask audit` does the same for the repo
 | `crates/capture`, `crates/gpu`, `crates/encode` | From the game's picture to compressed video |
 | `crates/sound` | Recording single programs and microphones, and playing sound |
 | `crates/detect` | Finding out what happens in a match |
+| `crates/voice` | Commands by voice |
 | `crates/edit` | Everything that the editor does, without its window |
 | `crates/library` | The list of clips |
 | `tools/bench` | A stand-in game, and a test of what the recorder costs |

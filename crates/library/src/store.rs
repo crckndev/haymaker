@@ -393,7 +393,7 @@ impl Library {
         self.db.execute(
             "UPDATE clip SET title = ?1, detail = coalesce(?2, detail), weapon = coalesce(?3, weapon)
              WHERE file = ?4 AND title <> ?1 AND kind = 'saved'
-             AND (title LIKE 'Saved with %' OR title = 'Saved clip')",
+             AND (title LIKE 'Saved with %' OR title IN ('Saved clip', 'Saved by voice'))",
             params![new.title, new.detail, new.weapon, new.file.to_string_lossy()],
         )?;
         Ok(())

@@ -13,6 +13,7 @@ use crate::pack::Order;
 use crate::record::{Options, Session, Shot, lock};
 use crate::segments::Store;
 use crate::tray::{Line, Tray};
+use crate::voice::{Spoken, Voice};
 use crate::{Arguments, usage};
 use auto::{Auto, Heard, reach};
 use capture::clock_now;
@@ -42,6 +43,7 @@ const HOLD: usize = 3;
 const LOOK: usize = 4;
 const AGAIN: usize = 5;
 const REST: usize = 6;
+const TRY: usize = 7;
 
 /// How long the clip key has to be held for a long clip.
 const HELD: Duration = Duration::from_millis(450);
@@ -58,6 +60,7 @@ enum News {
     Packed(u64, Result<ClipInfo, String>),
     Shot(Result<ClipInfo, String>),
     Auto(Heard),
+    Said(Spoken),
 }
 
 /// Lets other threads tell the desk something.
@@ -161,6 +164,9 @@ pub struct Desk {
     note: Option<Note>,
     /// The panel over the game, which is a program of its own.
     panel: Option<Child>,
+    voice: Option<Voice>,
+    /// Someone tries out the voice commands, so nothing is done.
+    trying: bool,
     paused: bool,
     /// Nothing is recorded for a moment, because someone measures what that is worth.
     resting: bool,
@@ -305,6 +311,8 @@ pub fn run(arguments: Arguments) -> gpu::Result<()> {
             held: None,
             note: None,
             panel: None,
+            voice: None,
+            trying: false,
             paused: false,
             resting: false,
             mic_muted: false,
@@ -414,6 +422,11 @@ impl Desk {
                 let pressed = self.keys.as_mut().map(KeyWatch::look).unwrap_or_default();
                 pressed.into_iter().for_each(|action| self.act(action));
             }
+            TRY => {
+                self.timer_off(TRY);
+                self.trying = false;
+                self.listen_again();
+            }
             REST => {
                 self.timer_off(REST);
                 self.rest(false);
@@ -493,6 +506,7 @@ impl Desk {
         }
         self.start_session();
         self.begin_auto();
+        self.listen_again();
         self.timer_on(SECOND, 1000);
         self.tell();
     }
@@ -571,6 +585,7 @@ impl Desk {
         }
         self.end_auto();
         self.playing = None;
+        self.listen_again();
         (self.keys, self.held) = (None, None);
         for id in [LOOK, HOLD] {
             self.timer_off(id);
@@ -684,6 +699,50 @@ impl Desk {
         self.save_clip(seconds, true);
     }
 
+    /// Starts to listen for commands, or stops, whatever is right now.
+    fn listen_again(&mut self) {
+        let wanted = self.trying || self.settings.voice.on && self.playing.is_some();
+        if !wanted {
+            self.voice = None;
+        } else if self.voice.is_none() {
+            let post = self.post.clone();
+            self.voice = Some(Voice::start(
+                self.settings.voice.called().to_owned(),
+                self.settings.sound.mic_device.clone(),
+                move |spoken| post.send(News::Said(spoken)),
+            ));
+        }
+    }
+
+    fn hear_voice(&mut self, spoken: Spoken) {
+        let heard = &spoken.heard;
+        let counts = heard.counts(self.settings.voice.strict);
+        self.broadcast(&Event::Heard(
+            heard.text.clone(),
+            heard.sure.min(heard.name),
+            counts,
+        ));
+        let Some(command) = heard.command.filter(|_| counts && !self.trying) else {
+            return;
+        };
+        match command {
+            voice::Command::Clip(seconds) => {
+                let seconds = seconds.unwrap_or(self.settings.recording.clip);
+                // Nobody wants to hear the command at the end of the clip.
+                self.save_clip_until(seconds, "Saved by voice".into(), Some(spoken.time));
+            }
+            voice::Command::Mark => self.bookmark(),
+            voice::Command::Screenshot => self.screenshot(),
+            voice::Command::Record(true) => {
+                if self.playing.as_ref().is_some_and(|p| p.recording.is_none()) {
+                    self.start_recording(true);
+                }
+            }
+            voice::Command::Record(false) => self.stop_recording(),
+            voice::Command::Mute(muted) => self.mute_mic(muted),
+        }
+    }
+
     /// `by_key` is for the title: people remember better how they saved something.
     fn save_clip(&mut self, seconds: u32, by_key: bool) {
         let key = self
@@ -693,6 +752,11 @@ impl Desk {
             .filter(|_| by_key)
             .map(|k| k.to_string());
         let title = key.map_or_else(|| "Saved clip".into(), |key| format!("Saved with {key}"));
+        self.save_clip_until(seconds, title, None);
+    }
+
+    /// Saves what came before a time on the performance counter, or before now.
+    fn save_clip_until(&mut self, seconds: u32, title: String, until: Option<i64>) {
         let Some((store, playing)) = self.running() else {
             return self.show(&Look {
                 symbol: "\u{e783}",
@@ -704,7 +768,7 @@ impl Desk {
         let (from, to, fps, start) = {
             let store = lock(&store);
             let fps = u64::from(store.info.fps);
-            let to = store.newest;
+            let to = until.map_or(store.newest, |t| store.picture_at(t).min(store.newest));
             (
                 to.saturating_sub(u64::from(seconds) * fps)
                     .max(store.oldest()),
@@ -1181,6 +1245,7 @@ impl Desk {
                 }
                 News::Shot(Err(problem)) => self.broadcast(&Event::Failed(problem)),
                 News::Auto(heard) => self.hear_auto(heard),
+                News::Said(spoken) => self.hear_voice(spoken),
             }
         }
     }
@@ -1205,6 +1270,11 @@ impl Desk {
                 // A minute at most, whoever asks.
                 self.timer_on(REST, ms.min(60_000));
             }
+            Request::TryVoice => {
+                self.trying = true;
+                self.listen_again();
+                self.timer_on(TRY, 30_000);
+            }
             Request::CancelImpact => self.broadcast(&Event::CancelImpact),
             Request::Note(title, text) => self.show(&Look {
                 symbol: "\u{ec4a}",
@@ -1226,6 +1296,13 @@ impl Desk {
         let new = &self.settings;
         if self.arguments.library.is_none() {
             self.library = new.storage.folder();
+        }
+        let changed = old.voice.on != self.settings.voice.on
+            || old.voice.called() != self.settings.voice.called()
+            || old.sound.mic_device != self.settings.sound.mic_device;
+        if changed {
+            self.voice = None;
+            self.listen_again();
         }
         let loud = self.wants_loud();
         let new = &self.settings;

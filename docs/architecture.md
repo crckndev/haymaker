@@ -14,6 +14,7 @@ engine.exe  always on, no window          app.exe  only while it is open
 
 engine.exe --pack    makes the file of one clip, and ends
 engine.exe --read    reads one replay of a game, and ends
+engine.exe --listen  knows the words of voice commands, only while they are on
 ```
 
 ## From the game to a file

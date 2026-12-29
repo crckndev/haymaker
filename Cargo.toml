@@ -24,6 +24,7 @@ sound = { path = "crates/sound" }
 detect = { path = "crates/detect" }
 link = { path = "crates/link" }
 resource = { path = "crates/resource" }
+voice = { path = "crates/voice" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

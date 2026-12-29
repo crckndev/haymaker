@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 settings.workspace = true
 sound.workspace = true
+voice.workspace = true
 windows.workspace = true
 
 [build-dependencies]

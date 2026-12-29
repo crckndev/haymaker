@@ -31,6 +31,8 @@ pub enum Request {
     Note(String, String),
     /// Ends a test of what the recorder costs.
     CancelImpact,
+    /// Listens for commands for a moment, also without a game, and only says what it hears.
+    TryVoice,
     /// Finishes clips that are still waiting, also while a game runs.
     Finish,
     Quit,
@@ -74,6 +76,8 @@ pub enum Event {
     Failed(String),
     Marked,
     CancelImpact,
+    /// Something that was said, how sure that is, and whether it counts as a command.
+    Heard(String, f32, bool),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

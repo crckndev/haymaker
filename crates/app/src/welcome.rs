@@ -125,6 +125,7 @@ fn line(title: &'static str, about: String, control: impl IntoElement) -> Div {
 impl Render for Welcome {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (recording, keys) = (prefs(cx).recording.clone(), prefs(cx).keys.clone());
+        let voice = prefs(cx).voice.clone();
         let (mic, start) = (prefs(cx).sound.mic, prefs(cx).window.start_with_windows);
         let places: Vec<_> = (0..self.places.len())
             .map(|index| self.place(index, cx))
@@ -182,6 +183,16 @@ impl Render for Welcome {
                     format::seconds(recording.long_clip)
                 ),
                 keycap(keys.clip.map_or("None".into(), |key| key.to_string())),
+            ))
+            .child(line(
+                "Clip by voice",
+                format!(
+                    "Say “{}, clip that”. Nothing you say leaves this PC",
+                    voice.called()
+                ),
+                Switch::new("voice", voice.on, |on, _, cx| {
+                    set_prefs(cx, |s| s.voice.on = on)
+                }),
             ))
             .child(line(
                 "Record your microphone",

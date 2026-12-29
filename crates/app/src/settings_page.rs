@@ -4,6 +4,7 @@ use crate::controls::{Button, Select, Slider, Switch, heading, icon, keycap, row
 use crate::overlay;
 use crate::scroller::Scroller;
 use crate::store::{prefs, prefs_entity, set_prefs, store};
+use crate::text_field::{Changed, TextField};
 use crate::{cost, folder, format, games, others, recorder, theme};
 use gpui::prelude::*;
 use gpui::*;
@@ -12,7 +13,7 @@ use settings::{ClipSound, Corner, Encoder, Hotkey, KeepIn, Quality, Settings};
 const PAGES: [(&str, &str); 10] = [
     ("Recording", "record"),
     ("Sound", "speaker-high"),
-    ("Keys", "keyboard"),
+    ("Keys and voice", "keyboard"),
     ("Auto clips", "magic-wand"),
     ("Overlay", "app-window"),
     ("Storage", "hard-drives"),
@@ -26,6 +27,8 @@ pub struct SettingsPage {
     page: &'static str,
     /// The key that is being changed right now.
     listening: Option<usize>,
+    /// The word that spoken commands begin with.
+    name: Entity<TextField>,
     focus: FocusHandle,
 }
 
@@ -82,7 +85,7 @@ fn hotkey_of(stroke: &Keystroke) -> Option<Hotkey> {
 fn switch(
     id: &'static str,
     title: &'static str,
-    about: &'static str,
+    about: impl Into<SharedString>,
     on: bool,
     change: impl Fn(&mut Settings, bool) + 'static,
 ) -> Div {
@@ -163,9 +166,24 @@ impl SettingsPage {
         games::observe(cx);
         games::look(cx);
         cost::observe(cx);
+        cx.observe(&recorder::recorder(cx), |_, _, cx| cx.notify())
+            .detach();
+        let name = cx.new(|cx| {
+            let mut field = TextField::new(settings::APP_NAME, cx);
+            field.set_text(&prefs(cx).voice.name.clone(), cx);
+            field
+        });
+        cx.subscribe(&name, |_, field, _: &Changed, cx| {
+            let text = field.read(cx).text().trim().to_owned();
+            if prefs(cx).voice.name != text {
+                set_prefs(cx, |s| s.voice.name = text);
+            }
+        })
+        .detach();
         Self {
             page: "Recording",
             listening: None,
+            name,
             focus: cx.focus_handle(),
         }
     }
@@ -448,7 +466,69 @@ impl SettingsPage {
                     )
                 });
         let lines: Vec<_> = lines.collect();
-        vec![section("In games", lines)]
+        vec![section("In games", lines), self.voice(cx)]
+    }
+
+    /// Commands that are spoken.
+    fn voice(&self, cx: &mut Context<Self>) -> Div {
+        let s = prefs(cx).voice.clone();
+        let called = s.called().to_owned();
+        let mut lines = vec![switch(
+            "voice",
+            "Listen for your voice",
+            format!("Say “{called}, clip that” while you play. Nothing you say leaves this PC"),
+            s.on,
+            |s, on| s.voice.on = on,
+        )];
+        if s.on {
+            let field = div()
+                .w(px(190.))
+                .h(px(36.))
+                .px(px(11.))
+                .flex()
+                .items_center()
+                .rounded(theme::CONTROL_CORNER)
+                .bg(theme::control())
+                .child(self.name.clone());
+            lines.push(row(
+                "Name to listen for",
+                "Two clear syllables are heard best",
+                field,
+            ));
+            lines.push(slide(
+                "strict",
+                "How sure it has to be",
+                "Higher means fewer false alarms, but it may miss you",
+                (s.strict, format!("{:.0}%", s.strict * 100.)),
+                0. ..=1.,
+                0.05,
+                |s, v| s.voice.strict = v,
+            ));
+            let heard = match recorder::heard(cx) {
+                None => "Listens for half a minute and shows what it hears".into(),
+                Some((_, _, true)) => "Heard you. That was a command".into(),
+                Some((text, sure, false)) => {
+                    format!("Not sure enough: “{text}”, {:.0}%", sure * 100.)
+                }
+            };
+            lines.push(row(
+                "Try it",
+                heard,
+                Button::new("try voice", "Listen")
+                    .icon("microphone-fill")
+                    .on_click(|_, _, cx| recorder::try_voice(cx)),
+            ));
+            lines.push(row(
+                "What you can say",
+                format!(
+                    "“{called}, …” clip that, clip the last minute, clip the last two minutes, \
+                     clip the last five minutes, mark that, take a screenshot, start recording, \
+                     stop recording, mute me, unmute me"
+                ),
+                div(),
+            ));
+        }
+        section("By voice", lines)
     }
 
     fn auto_clips(&self, cx: &mut Context<Self>) -> Vec<Div> {
@@ -1133,7 +1213,7 @@ impl Render for SettingsPage {
         let list: Vec<_> = list.collect();
         let sections = match self.page {
             "Sound" => self.sound(cx),
-            "Keys" => self.keys(cx),
+            "Keys and voice" => self.keys(cx),
             "Auto clips" => self.auto_clips(cx),
             "Overlay" => self.overlay(cx),
             "Storage" => self.storage(cx),

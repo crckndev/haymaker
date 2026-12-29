@@ -18,6 +18,7 @@ pub struct Settings {
     pub recording: Recording,
     pub sound: Sound,
     pub keys: Keys,
+    pub voice: Voice,
     pub auto_clips: AutoClips,
     pub overlay: Overlay,
     pub storage: Storage,
@@ -199,6 +200,34 @@ impl Default for Keys {
             mute_mic: None,
             panel: key("Alt+F9"),
         }
+    }
+}
+
+/// Commands that are spoken, such as "Recorder, clip that".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Voice {
+    pub on: bool,
+    /// The word that a command begins with. Empty is the program's own name.
+    pub name: String,
+    /// From 0 to 1. More means fewer false alarms, but some commands are not heard.
+    pub strict: f32,
+}
+
+impl Default for Voice {
+    fn default() -> Self {
+        Self {
+            on: false,
+            name: String::new(),
+            strict: 0.4,
+        }
+    }
+}
+
+impl Voice {
+    pub fn called(&self) -> &str {
+        let name = self.name.trim();
+        if name.is_empty() { APP_NAME } else { name }
     }
 }
 

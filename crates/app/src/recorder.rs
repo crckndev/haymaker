@@ -28,6 +28,8 @@ pub struct Recorder {
     /// The user has turned it off, so it is not started again.
     off: bool,
     microphones: Vec<(String, String)>,
+    /// What was said last, how sure that is, and whether it counts as a command.
+    heard: Option<(String, f32, bool)>,
 }
 
 struct Handle(Entity<Recorder>);
@@ -290,6 +292,7 @@ impl Recorder {
                     )
                 });
             }
+            Event::Heard(text, sure, counts) => self.heard = Some((text, sure, counts)),
             Event::Marked | Event::CancelImpact => {}
         }
         cx.notify();
@@ -311,6 +314,19 @@ fn close_for_game(cx: &mut App) {
 /// Tells the recorder that the settings file has changed.
 pub fn settings_changed(cx: &mut App) {
     ask(cx, &Request::Reload);
+}
+
+pub fn heard(cx: &App) -> Option<(String, f32, bool)> {
+    recorder(cx).read(cx).heard.clone()
+}
+
+/// Listens for commands for half a minute, to try them out.
+pub fn try_voice(cx: &mut App) {
+    recorder(cx).update(cx, |recorder, cx| {
+        recorder.heard = None;
+        cx.notify();
+    });
+    ask(cx, &Request::TryVoice);
 }
 
 pub fn microphones(cx: &App) -> Vec<(String, String)> {

@@ -14,6 +14,7 @@ mod shot;
 mod timer;
 mod tray;
 mod usage;
+mod voice;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -77,6 +78,9 @@ fn main() -> ExitCode {
                 let file = PathBuf::from(given.next().unwrap_or_default());
                 let pipe = given.next().unwrap_or_else(|| PIPE.into());
                 return impact::run(&pipe.to_string_lossy(), &file);
+            }
+            Some("--listen") => {
+                return voice::serve(&given.next().unwrap_or_default().to_string_lossy());
             }
             Some("--cs2-file") => arguments.cs2_file = given.next().map(Into::into),
             Some("--replays") => arguments.replays = given.next().map(Into::into),
