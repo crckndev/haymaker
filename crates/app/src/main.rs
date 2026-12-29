@@ -4,6 +4,7 @@
 mod albums;
 mod cards;
 mod controls;
+mod cost;
 mod editor;
 mod edits;
 mod exports;
@@ -114,6 +115,7 @@ fn main() {
         }
         store::install(options.folder, path, cx);
         games::install(cx);
+        cost::install(cx);
         let still = !animations_wanted() || !store::prefs(cx).window.animations;
         theme::set_still(still);
         cx.set_reduce_motion(still);

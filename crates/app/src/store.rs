@@ -24,6 +24,13 @@ struct Shared {
 
 impl Global for Shared {}
 
+impl Prefs {
+    /// A file next to the one with the settings.
+    pub fn beside(&self, name: &str) -> PathBuf {
+        self.path.with_file_name(name)
+    }
+}
+
 /// The user's settings, and the file they are kept in.
 pub struct Prefs {
     pub all: Settings,

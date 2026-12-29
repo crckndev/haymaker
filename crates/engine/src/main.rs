@@ -4,6 +4,7 @@
 mod desk;
 mod draw;
 mod games;
+mod impact;
 mod keys;
 mod note;
 mod pack;
@@ -71,6 +72,11 @@ fn main() -> ExitCode {
                 };
                 println!("{text}");
                 return ExitCode::SUCCESS;
+            }
+            Some("--impact") => {
+                let file = PathBuf::from(given.next().unwrap_or_default());
+                let pipe = given.next().unwrap_or_else(|| PIPE.into());
+                return impact::run(&pipe.to_string_lossy(), &file);
             }
             Some("--cs2-file") => arguments.cs2_file = given.next().map(Into::into),
             Some("--replays") => arguments.replays = given.next().map(Into::into),

@@ -25,9 +25,45 @@ pub enum Request {
     Screenshot,
     Pause(bool),
     MuteMic(bool),
+    /// Records nothing for so many milliseconds, and then goes on.
+    Rest(u32),
+    /// Shows a title and a line of text over the game.
+    Note(String, String),
+    /// Ends a test of what the recorder costs.
+    CancelImpact,
     /// Finishes clips that are still waiting, also while a game runs.
     Finish,
     Quit,
+}
+
+/// How far a test of the recorder's cost is, and what it has found out.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Impact {
+    pub stage: Stage,
+    pub game: String,
+    /// Stretches of time that were measured, and how many there will be.
+    pub done: u32,
+    pub all: u32,
+    /// When it was finished, in seconds since 1970.
+    pub when: i64,
+    /// Pictures per second with and without the recorder.
+    pub with: f32,
+    pub without: f32,
+    /// The change in percent, and both ends of the range in which it lies with 95% certainty: for
+    /// all pictures, and for the slowest hundredth.
+    pub average: (f32, f32, f32),
+    pub lows: (f32, f32, f32),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum Stage {
+    /// Until a game has been in front for a while.
+    #[default]
+    Waiting,
+    Running,
+    Done,
+    Failed(String),
 }
 
 /// From the recorder to the window.
@@ -37,6 +73,7 @@ pub enum Event {
     Saved(Box<ClipInfo>),
     Failed(String),
     Marked,
+    CancelImpact,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +95,8 @@ pub struct Status {
     pub game: Option<String>,
     /// File name of the game's program.
     pub program: Option<String>,
+    /// The number that Windows has given the game, or 0.
+    pub process: u32,
     pub trouble: Option<String>,
     /// How much can be saved right now.
     pub kept_ms: u64,

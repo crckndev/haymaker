@@ -272,6 +272,8 @@ impl Desk {
         match news {
             cs2::News::Begins { rounds, deathmatch } => {
                 self.decide();
+                // While it is still clear which match the recording is from.
+                self.split_recording();
                 self.close_match();
                 self.auto.count += 1;
                 let Some(origin) = &self.auto.origin else {
@@ -285,7 +287,6 @@ impl Desk {
                     deathmatch,
                 });
                 self.auto.in_match = Some(true);
-                self.split_recording();
             }
             cs2::News::Match(info) => {
                 let Some(current) = &mut self.auto.current else {
@@ -303,9 +304,9 @@ impl Desk {
             cs2::News::Quiet => {}
             cs2::News::Left => {
                 self.decide();
+                self.split_recording();
                 self.close_match();
                 self.auto.in_match = Some(false);
-                self.split_recording();
             }
         }
     }
@@ -378,6 +379,10 @@ impl Desk {
     /// Nothing more can happen in this round, so it is clear which clips there are.
     fn decide(&mut self) {
         self.auto.over = None;
+        // Games with replays tell everything at once, and their footage waits for that.
+        if self.auto.replays.is_some() {
+            return;
+        }
         let open = std::mem::take(&mut self.auto.open);
         let holds = std::mem::take(&mut self.auto.holds);
         let round = self.auto.current.as_ref().and_then(|c| c.info.round);

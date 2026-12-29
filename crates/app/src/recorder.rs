@@ -247,7 +247,7 @@ pub fn connect(cx: &mut App) {
 }
 
 /// The recorder's program, next to this one.
-fn program() -> PathBuf {
+pub fn program() -> PathBuf {
     std::env::current_exe()
         .unwrap_or_default()
         .with_file_name("engine.exe")
@@ -290,7 +290,7 @@ impl Recorder {
                     )
                 });
             }
-            Event::Marked => {}
+            Event::Marked | Event::CancelImpact => {}
         }
         cx.notify();
     }

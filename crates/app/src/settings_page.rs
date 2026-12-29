@@ -4,7 +4,7 @@ use crate::controls::{Button, Select, Slider, Switch, heading, icon, keycap, row
 use crate::overlay;
 use crate::scroller::Scroller;
 use crate::store::{prefs, prefs_entity, set_prefs, store};
-use crate::{folder, format, games, others, recorder, theme};
+use crate::{cost, folder, format, games, others, recorder, theme};
 use gpui::prelude::*;
 use gpui::*;
 use settings::{ClipSound, Corner, Encoder, Hotkey, KeepIn, Quality, Settings};
@@ -162,6 +162,7 @@ impl SettingsPage {
             .detach();
         games::observe(cx);
         games::look(cx);
+        cost::observe(cx);
         Self {
             page: "Recording",
             listening: None,
@@ -1002,6 +1003,7 @@ impl SettingsPage {
                         .gap(px(12.))
                         .children(tiles.collect::<Vec<_>>()),
                 ),
+            cost::section(cx),
             section("Other recorders", others::rows()),
             section(
                 "How it stays light",

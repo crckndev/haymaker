@@ -41,6 +41,7 @@ const NOTE: usize = 2;
 const HOLD: usize = 3;
 const LOOK: usize = 4;
 const AGAIN: usize = 5;
+const REST: usize = 6;
 
 /// How long the clip key has to be held for a long clip.
 const HELD: Duration = Duration::from_millis(450);
@@ -161,6 +162,8 @@ pub struct Desk {
     /// The panel over the game, which is a program of its own.
     panel: Option<Child>,
     paused: bool,
+    /// Nothing is recorded for a moment, because someone measures what that is worth.
+    resting: bool,
     mic_muted: bool,
     /// How often a new window is still looked at, in case it is a game that is starting.
     looks: u32,
@@ -303,6 +306,7 @@ pub fn run(arguments: Arguments) -> gpu::Result<()> {
             note: None,
             panel: None,
             paused: false,
+            resting: false,
             mic_muted: false,
             looks: 0,
             used: false,
@@ -409,6 +413,10 @@ impl Desk {
             LOOK => {
                 let pressed = self.keys.as_mut().map(KeyWatch::look).unwrap_or_default();
                 pressed.into_iter().for_each(|action| self.act(action));
+            }
+            REST => {
+                self.timer_off(REST);
+                self.rest(false);
             }
             AGAIN => {
                 self.timer_off(AGAIN);
@@ -547,10 +555,10 @@ impl Desk {
             .shared
             .mic_muted
             .store(self.mic_muted, std::sync::atomic::Ordering::Relaxed);
-        session
-            .shared
-            .paused
-            .store(self.paused, std::sync::atomic::Ordering::Relaxed);
+        session.shared.paused.store(
+            self.paused || self.resting,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         playing.session = Some(session);
     }
 
@@ -595,7 +603,9 @@ impl Desk {
     /// Graphics drivers keep much of what they have loaded for a game. A fresh process does not
     /// have any of it, and nothing can pile up from game to game.
     fn begin_anew(&mut self) {
+        let panel = self.panel.as_mut().map(|open| open.try_wait());
         let done = self.used
+            && !matches!(panel, Some(Ok(None)))
             && self.playing.is_none()
             && self.waiting.is_empty()
             && self.packing.is_none()
@@ -966,13 +976,22 @@ impl Desk {
         if paused {
             self.stop_recording();
         }
-        if let Some(session) = self.playing.as_ref().and_then(|p| p.session.as_ref()) {
-            session
-                .shared
-                .paused
-                .store(paused, std::sync::atomic::Ordering::Relaxed);
-        }
+        self.tell_paused();
         self.tell();
+    }
+
+    fn rest(&mut self, resting: bool) {
+        self.resting = resting;
+        self.tell_paused();
+    }
+
+    fn tell_paused(&self) {
+        if let Some(session) = self.playing.as_ref().and_then(|p| p.session.as_ref()) {
+            session.shared.paused.store(
+                self.paused || self.resting,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
     }
 
     fn screenshot(&mut self) {
@@ -1181,6 +1200,18 @@ impl Desk {
             Request::Screenshot => self.screenshot(),
             Request::Pause(paused) => self.pause(paused),
             Request::MuteMic(muted) => self.mute_mic(muted),
+            Request::Rest(ms) => {
+                self.rest(true);
+                // A minute at most, whoever asks.
+                self.timer_on(REST, ms.min(60_000));
+            }
+            Request::CancelImpact => self.broadcast(&Event::CancelImpact),
+            Request::Note(title, text) => self.show(&Look {
+                symbol: "\u{ec4a}",
+                title,
+                text,
+                color: YELLOW,
+            }),
             Request::Finish => {
                 self.hurry = true;
                 self.pack_next();
@@ -1252,6 +1283,7 @@ impl Desk {
         };
         status.game = Some(playing.game.name.clone());
         status.program = Some(playing.game.program.clone());
+        status.process = playing.game.process;
         status.recording_ms = playing
             .recording
             .as_ref()
