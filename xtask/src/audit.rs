@@ -151,7 +151,13 @@ fn check(run: &str, own: &[String], findings: &mut Vec<Finding>) {
         report("a mail address", at, length);
     }
     for (start, least) in SECRETS {
-        if let Some(at) = run.find(start) {
+        // A key starts its own word. "mask-size" is not one.
+        let own_word = |at: usize| !run[..at].ends_with(|c: char| c.is_ascii_alphanumeric());
+        if let Some(at) = run
+            .match_indices(start)
+            .map(|(at, _)| at)
+            .find(|&at| own_word(at))
+        {
             let rest = &run[at + start.len()..];
             let length = rest
                 .find(|c: char| !(c.is_ascii_alphanumeric() || "_- ".contains(c)))
@@ -259,7 +265,7 @@ mod tests {
     fn finds_secrets() {
         let token = join(&["gh", "p_", "abcdefghijklmnopqrstuvwxyz0123456789"]);
         assert_eq!(found(token.as_bytes(), &[]), ["a secret"]);
-        assert!(found(b"task-based and disk-shaped words", &[]).is_empty());
+        assert!(found(b"mask-sizeunknownpropertyvaluewithoutanyspacesinit", &[]).is_empty());
     }
 
     #[test]
