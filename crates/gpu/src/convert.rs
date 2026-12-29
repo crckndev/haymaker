@@ -39,7 +39,8 @@ struct Params {
     uv_scale: [f32; 2],
     texel: [f32; 2],
     out_size: [u32; 2],
-    pad: [u32; 2],
+    to_white: f32,
+    pad: u32,
 }
 
 struct VideoPath {
@@ -59,6 +60,7 @@ pub struct Converter {
     sampler: ID3D11SamplerState,
     constants: ID3D11Buffer,
     params: Params,
+    to_white: f32,
     video: Option<VideoPath>,
     /// Views of the few textures the capture side cycles through.
     sources: Vec<(ID3D11Texture2D, ID3D11ShaderResourceView)>,
@@ -106,6 +108,7 @@ impl Converter {
             sampler: sampler.expect("sampler"),
             constants: constants.expect("constants"),
             params: Params::default(),
+            to_white: 0.,
             video,
             sources: Vec::new(),
         })
@@ -232,6 +235,12 @@ impl Converter {
         Ok(view)
     }
 
+    /// Pictures come from an HDR screen, as linear light in which 1 is 80 nits. `white` is how
+    /// bright Windows shows the white of normal programs, in nits.
+    pub fn expect_light(&mut self, white: f32) {
+        self.to_white = 80. / white.max(80.);
+    }
+
     /// Forgets cached views, for when the capture side replaces its textures.
     pub fn reset_sources(&mut self) {
         self.sources.clear();
@@ -254,7 +263,8 @@ impl Converter {
             uv_scale: [size.0 as f32 / tex_w, size.1 as f32 / tex_h],
             texel: [1.0 / tex_w, 1.0 / tex_h],
             out_size: [out.width, out.height],
-            pad: [0; 2],
+            to_white: self.to_white,
+            pad: 0,
         };
         let view = self.source_view(source)?;
         let gpu = self.gpu.clone();

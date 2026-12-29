@@ -2,15 +2,40 @@
 
 A game clip recorder for Windows that stays out of the game's way. Written in Rust.
 
-It is not finished. There is nothing to install yet.
+It keeps the last minutes of your game. Press a key, and they become a clip. In some games it
+makes clips by itself: kills, aces, wins.
 
-## How it works
+There is no release yet. It has been tried on one PC with an NVIDIA graphics card and Windows 11.
+Everything for other hardware is written, but not proven.
 
-- The recorder copies only the frames it keeps, converts them on the GPU, and hands them to the
-  video encoder chip. Frames never pass through system memory uncompressed.
-- It never injects anything into a game and never reads a game's memory.
-- The recorder is its own small program. The window you look at your clips in is a separate one
-  that does not have to run while you play.
+## What it does
+
+- **Saves what just happened.** A tap on F9 saves the last 30 seconds, holding it saves two
+  minutes. All keys and lengths can be changed.
+- **Clips by itself.** Counter-Strike 2 reports kills through Valve's Game State Integration.
+  Rainbow Six Siege and Fortnite are read from the replays that they write. In every other game,
+  loud moments can be found by their sound.
+- **Keeps sounds apart.** Game, voice chat and microphone each get a track, so any of them can be
+  muted in a clip later.
+- **Library.** Clips are grouped by match, with map, score and a mark for every kill.
+- **Editor.** Several tracks, speed ramps, titles, captions, filters, effects, transitions, music,
+  vertical video, and montages that cut to the beat of a song.
+- **Copies without loss.** Clips that were only cut are not encoded again.
+- **Panel over the game.** Alt+F9 shows the latest clips without leaving the game.
+
+## How it stays light
+
+- It takes only the pictures that it keeps, converts them on the graphics card and hands them to
+  its video chip. They never pass through normal memory uncompressed.
+- The last minutes are kept in short files on a drive, or in memory if you prefer that.
+- Cutting, mixing and searching wait until the game is not in front.
+- The recorder is a small program of its own. The window with your clips is another one that does
+  not have to run while you play.
+
+## What it does not do
+
+- It puts nothing into a game and never reads a game's memory.
+- It has no account, sends nothing anywhere and collects nothing.
 
 ## Building
 
@@ -18,25 +43,32 @@ You need Windows 10 (2004) or newer, the Visual Studio C++ build tools and Rust.
 version is picked up from `rust-toolchain.toml`.
 
     cargo build --release
+    target\release\app.exe
 
-`cargo xtask audit` checks the repository, or any files you name, for personal details and
-secrets.
+`cargo xtask package` makes a zip file with everything in it. Before that, it checks the programs
+for personal details and secrets. `cargo xtask audit` does the same for the repository.
 
-## Trying the interface
+## How it is built
 
-The recorder does not feed the interface yet. `tools/samples` makes a library of drawn clips to
-look at. It needs an NVIDIA card and `ffmpeg`.
-
-    cargo run --release -p samples -- library FOLDER
-    cargo run --release -p app -- FOLDER
+| Folder | What is in it |
+|---|---|
+| `crates/engine` | The recorder: keys, notes, tray icon, the last minutes, finishing clips |
+| `crates/app` | The window: library, player, editor, settings, and the panel over the game |
+| `crates/capture`, `crates/gpu`, `crates/encode` | From the game's picture to compressed video |
+| `crates/sound` | Recording single programs and microphones, and playing sound |
+| `crates/detect` | Finding out what happens in a match |
+| `crates/edit` | Everything that the editor does, without its window |
+| `crates/library` | The list of clips |
+| `tools/bench` | A stand-in game, and a test of what the recorder costs |
 
 ## Measuring
 
-`tools/bench` runs a stand-in game that keeps the GPU busy, switches the recorder on and off in
-random order, and reports the difference in frame rate with its 95% range.
+`tools/bench` runs a stand-in game that keeps the graphics card busy, switches the recorder on and
+off in random order, and reports the difference in frame rate with its 95% range.
 
     cargo run --release -p bench -- ab
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE), and [NOTICES.md](NOTICES.md) for the work of others that is in
+here.

@@ -15,7 +15,14 @@ use windows::Win32::System::WinRT::Direct3D11::{
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::core::{Interface, factory};
 
-const FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
+/// Eight bits per color, or on HDR screens linear light with everything beyond normal white.
+fn format(light: bool) -> DirectXPixelFormat {
+    if light {
+        DirectXPixelFormat::R16G16B16A16Float
+    } else {
+        DirectXPixelFormat::B8G8R8A8UIntNormalized
+    }
+}
 
 /// How to stop Windows from copying frames nobody will use.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,6 +42,7 @@ pub struct WindowCapture {
     size: SizeInt32,
     buffers: i32,
     limit: Limit,
+    format: DirectXPixelFormat,
     held: Option<Direct3D11CaptureFrame>,
     /// Whether this Windows version honours a minimum gap.
     pub has_min_interval: bool,
@@ -45,16 +53,38 @@ pub struct WindowCapture {
 impl WindowCapture {
     pub fn new(gpu: &Gpu, window: HWND, limit: Limit) -> Result<Self> {
         let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
-        Self::start(gpu, unsafe { interop.CreateForWindow(window)? }, limit)
+        Self::start(
+            gpu,
+            unsafe { interop.CreateForWindow(window)? },
+            limit,
+            false,
+        )
+    }
+
+    /// The same for a window on an HDR screen. Pictures hold linear light.
+    pub fn with_light(gpu: &Gpu, window: HWND, limit: Limit) -> Result<Self> {
+        let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
+        Self::start(
+            gpu,
+            unsafe { interop.CreateForWindow(window)? },
+            limit,
+            true,
+        )
     }
 
     /// Captures everything on one monitor. Only for comparison: it sees more than the game.
     pub fn for_monitor(gpu: &Gpu, monitor: HMONITOR, limit: Limit) -> Result<Self> {
         let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
-        Self::start(gpu, unsafe { interop.CreateForMonitor(monitor)? }, limit)
+        Self::start(
+            gpu,
+            unsafe { interop.CreateForMonitor(monitor)? },
+            limit,
+            false,
+        )
     }
 
-    fn start(gpu: &Gpu, item: GraphicsCaptureItem, limit: Limit) -> Result<Self> {
+    fn start(gpu: &Gpu, item: GraphicsCaptureItem, limit: Limit, light: bool) -> Result<Self> {
+        let format = format(light);
         let dxgi: IDXGIDevice = gpu.device.cast()?;
         let device: IDirect3DDevice =
             unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi)? }.cast()?;
@@ -64,7 +94,7 @@ impl WindowCapture {
         } else {
             3
         };
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&device, FORMAT, buffers, size)?;
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&device, format, buffers, size)?;
         let session = pool.CreateCaptureSession(&item)?;
         let gap = match limit {
             // Left at its default, some Windows versions cap capture near 50 frames a second.
@@ -84,6 +114,7 @@ impl WindowCapture {
             size,
             buffers,
             limit,
+            format,
             held: None,
             has_min_interval,
             is_borderless,
@@ -118,7 +149,7 @@ impl Source for WindowCapture {
             frame.Close()?;
             self.size = size;
             self.pool
-                .Recreate(&self.device, FORMAT, self.buffers, size)?;
+                .Recreate(&self.device, self.format, self.buffers, size)?;
             return Ok(None);
         }
         let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;

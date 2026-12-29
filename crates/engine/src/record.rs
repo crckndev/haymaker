@@ -265,16 +265,23 @@ fn record(
     let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY) };
     let gpu = Gpu::for_monitor(monitor)?;
     let stopped = || shared.stop.load(Ordering::Relaxed);
-    let mut source: Box<dyn Source> = match WindowCapture::supported()
-        .and_then(|()| WindowCapture::new(&gpu, window, Limit::Queue(2)))
-    {
+    // On HDR screens, pictures with eight bits per color would look washed out.
+    let mut white = gpu::white_of(monitor);
+    let capture = WindowCapture::supported().and_then(|()| match white {
+        Some(_) => WindowCapture::with_light(&gpu, window, Limit::Queue(2)),
+        None => WindowCapture::new(&gpu, window, Limit::Queue(2)),
+    });
+    let mut source: Box<dyn Source> = match capture {
         Ok(capture) if capture.is_borderless || options.window == 0 => {
             capture.show_cursor(options.cursor);
             Box::new(capture)
         }
         // Older versions draw a frame around the game, so there the screen is recorded, but
         // only the part with the game, and only while it is in front.
-        _ => Box::new(ScreenCapture::new(&gpu, monitor, window)?),
+        _ => {
+            white = None;
+            Box::new(ScreenCapture::new(&gpu, monitor, window)?)
+        }
     };
     let started = Instant::now();
     let first = loop {
@@ -293,6 +300,9 @@ fn record(
     let game = (first.0 & !1, first.1 & !1);
     let (width, height) = output_size(game, options.height);
     let mut converter = Converter::new(&gpu, Method::Pixel, game, (width, height))?;
+    if let Some(white) = white {
+        converter.expect_light(white);
+    }
     let fresh = || {
         (0..encode::pictures(options.fps))
             .map(|_| converter.create_output(width, height))
@@ -416,7 +426,7 @@ fn record(
         }
         let wanted = lock(&shared.shot).take();
         if let Some(give) = wanted {
-            match read_picture(&gpu, &frame.texture, size) {
+            match read_picture(&gpu, &frame.texture, size, white) {
                 Ok(shot) => give(shot),
                 Err(_) => drop(give),
             }
@@ -493,7 +503,12 @@ fn choice_of(kind: encode::Kind) -> Choice {
 }
 
 /// Brings one picture back to normal memory.
-fn read_picture(gpu: &Gpu, texture: &ID3D11Texture2D, (width, height): (u32, u32)) -> Result<Shot> {
+fn read_picture(
+    gpu: &Gpu,
+    texture: &ID3D11Texture2D,
+    (width, height): (u32, u32),
+    white: Option<f32>,
+) -> Result<Shot> {
     unsafe {
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         texture.GetDesc(&mut desc);
@@ -506,13 +521,18 @@ fn read_picture(gpu: &Gpu, texture: &ID3D11Texture2D, (width, height): (u32, u32
         let mut map = D3D11_MAPPED_SUBRESOURCE::default();
         gpu.context
             .Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
-        let line = width.min(desc.Width) as usize * 4;
+        // Light comes as four half numbers per pixel.
+        let bytes = if white.is_some() { 8 } else { 4 };
+        let line = width.min(desc.Width) as usize * bytes;
         let mut pixels = Vec::with_capacity(line * height as usize);
         for y in 0..height.min(desc.Height) {
             let from = map.pData.cast::<u8>().add((y * map.RowPitch) as usize);
             pixels.extend_from_slice(std::slice::from_raw_parts(from, line));
         }
         gpu.context.Unmap(&copy, 0);
+        if let Some(white) = white {
+            pixels = gpu::to_visible(&pixels, white);
+        }
         Ok(Shot {
             width: width.min(desc.Width),
             height: height.min(desc.Height),
