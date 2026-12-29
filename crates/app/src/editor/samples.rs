@@ -72,7 +72,9 @@ impl Samples {
                 let told = samples.update(cx, |samples: &mut Self, cx| {
                     for (sample, picture) in ready {
                         let old = samples.images.insert(sample, drawable(vec![picture]));
-                        if let Some(image) = old { pictures::free(image, cx) }
+                        if let Some(image) = old {
+                            pictures::free(image, cx)
+                        }
                     }
                     cx.notify();
                 });

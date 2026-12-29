@@ -121,8 +121,7 @@ impl Source {
                 .ok_or_else(broken)
         };
         let (width, height) = (side(32)?, side(34)?);
-        let shown_from =
-            find(track, &[b"edts", b"elst"]).map_or(Ok(0), first_edit)?;
+        let shown_from = find(track, &[b"edts", b"elst"]).map_or(Ok(0), first_edit)?;
         let samples = samples(table, shown_from)?;
         Ok(Self {
             file,

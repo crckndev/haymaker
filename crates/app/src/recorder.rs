@@ -70,6 +70,11 @@ impl Status {
         }
     }
 
+    /// Whether a game is running that is being recorded.
+    pub fn is_playing(&self) -> bool {
+        self.told.as_ref().is_some_and(|t| t.game.is_some())
+    }
+
     /// Whether something can be saved.
     pub fn is_ready(&self) -> bool {
         self.told.as_ref().is_some_and(|t| t.state == State::Replay)

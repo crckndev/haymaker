@@ -40,13 +40,16 @@ pub fn symbol(clip: &Clip) -> &'static str {
         ("elimination", "skull-fill"),
     ];
     let found = known.iter().find(|(word, _)| title.contains(word));
-    found.map_or(match clip.kind {
+    found.map_or(
+        match clip.kind {
             Kind::Recording | Kind::Whole => "record-fill",
             Kind::Screenshot => "camera-fill",
             Kind::Imported => "download-simple-bold",
             Kind::Edited => "scissors-fill",
             _ => "bookmark-simple-fill",
-        }, |(_, icon)| icon)
+        },
+        |(_, icon)| icon,
+    )
 }
 
 /// "Mirage, round 14, AK-47"

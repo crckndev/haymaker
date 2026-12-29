@@ -95,7 +95,13 @@ pub fn look(cx: &mut App) {
     .detach();
 }
 
-fn set_connected(on: bool, cx: &mut App) {
+/// Whether the game is there and does not report yet.
+pub fn can_connect(cx: &App) -> bool {
+    let games = games(cx).read(cx);
+    games.found.cs2.is_some() && !games.found.connected
+}
+
+pub fn set_connected(on: bool, cx: &mut App) {
     let Some(folder) = games(cx).read(cx).found.cs2.clone() else {
         return;
     };
@@ -180,8 +186,7 @@ pub fn replay_row(siege: bool, cx: &App) -> Div {
 pub fn hint(cx: &App) -> Option<Div> {
     let games = games(cx).read(cx);
     let wanted = games.looked
-        && games.found.cs2.is_some()
-        && !games.found.connected
+        && can_connect(cx)
         && prefs(cx).auto_clips.on
         && prefs(cx).auto_clips.cs2.on
         && !prefs(cx).window.cs2_hint_seen;

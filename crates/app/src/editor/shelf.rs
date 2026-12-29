@@ -1132,7 +1132,8 @@ impl Editor {
                 let track = &mut project.tracks[track];
                 if let Some(before) = track
                     .items
-                    .iter_mut().rfind(|i| i.start < start && i.end() > start)
+                    .iter_mut()
+                    .rfind(|i| i.start < start && i.end() > start)
                 {
                     before.length = start - before.start;
                 }

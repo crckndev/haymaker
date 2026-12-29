@@ -161,6 +161,45 @@ impl Library {
         Ok(library)
     }
 
+    /// After a move from another folder. Edits and exports name files by their whole path.
+    pub fn moved_from(&mut self, old: &Path) -> Result<()> {
+        let folder = self.folder.clone();
+        let new_place = move |text: &str| {
+            let inside = Path::new(text).strip_prefix(old).ok()?;
+            Some(folder.join(inside).to_string_lossy().into_owned())
+        };
+        let transaction = self.db.transaction()?;
+        for (table, column) in [("edit", "body"), ("export", "file")] {
+            let mut rows: Vec<(i64, String)> = Vec::new();
+            {
+                let mut query =
+                    transaction.prepare(&format!("SELECT id, {column} FROM {table}"))?;
+                let found = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                for row in found {
+                    rows.push(row?);
+                }
+            }
+            for (id, text) in rows {
+                let changed = if table == "export" {
+                    new_place(&text)
+                } else {
+                    serde_json::from_str(&text).ok().map(|mut body| {
+                        change_texts(&mut body, &new_place);
+                        body.to_string()
+                    })
+                };
+                if let Some(changed) = changed {
+                    transaction.execute(
+                        &format!("UPDATE {table} SET {column} = ? WHERE id = ?"),
+                        params![changed, id],
+                    )?;
+                }
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// Whether another program has changed something since this was asked the last time.
     pub fn has_changed(&mut self) -> bool {
         let read = |row: &rusqlite::Row| row.get(0);
@@ -675,6 +714,21 @@ impl Library {
     }
 }
 
+/// Goes through all texts in a document and changes those for which `change` has something new.
+fn change_texts(value: &mut serde_json::Value, change: &impl Fn(&str) -> Option<String>) {
+    use serde_json::Value;
+    match value {
+        Value::String(text) => {
+            if let Some(new) = change(text) {
+                *text = new;
+            }
+        }
+        Value::Array(all) => all.iter_mut().for_each(|v| change_texts(v, change)),
+        Value::Object(all) => all.values_mut().for_each(|v| change_texts(v, change)),
+        _ => {}
+    }
+}
+
 fn outcome_key(outcome: Outcome) -> &'static str {
     match outcome {
         Outcome::Won => "won",
@@ -942,5 +996,26 @@ mod tests {
         let clips = sample().matches().unwrap().remove(0).clips;
         assert_eq!(clips[0].kills(), (2, 1));
         assert!(clips[0].score() > clips[1].score());
+    }
+
+    #[test]
+    fn edits_and_exports_follow_a_move() {
+        let mut library = sample();
+        library.folder = PathBuf::from("E:\\New");
+        let edit = Edit {
+            id: 0,
+            name: "Best".into(),
+            created: 1,
+            changed: 1,
+            length_ms: 10,
+            size: (1920, 1080),
+        };
+        let body = r#"{"tracks":[{"file":"C:\\Clips\\Game\\a.mp4"},{"file":"D:\\Music\\b.mp3"}]}"#;
+        let id = library.save_edit(&edit, body).unwrap();
+        library.moved_from(Path::new("C:\\Clips")).unwrap();
+        let changed: serde_json::Value =
+            serde_json::from_str(&library.edit_body(id).unwrap()).unwrap();
+        assert_eq!(changed["tracks"][0]["file"], "E:\\New\\Game\\a.mp4");
+        assert_eq!(changed["tracks"][1]["file"], "D:\\Music\\b.mp3");
     }
 }

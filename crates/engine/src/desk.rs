@@ -164,6 +164,9 @@ pub struct Desk {
     mic_muted: bool,
     /// How often a new window is still looked at, in case it is a game that is starting.
     looks: u32,
+    /// A game was recorded, and since when there is nothing left to do.
+    used: bool,
+    idle: Option<Instant>,
     usage: usage::Usage,
     last: Option<Status>,
     explorer: u32,
@@ -302,6 +305,8 @@ pub fn run(arguments: Arguments) -> gpu::Result<()> {
             paused: false,
             mic_muted: false,
             looks: 0,
+            used: false,
+            idle: None,
             usage: usage::Usage::new(),
             last: None,
             explorer: RegisterWindowMessageW(w!("TaskbarCreated")),
@@ -473,6 +478,7 @@ impl Desk {
             marks: Vec::new(),
         });
         self.hurry = false;
+        self.used = true;
         self.keys = Some(KeyWatch::new(self.window, &self.settings.keys));
         if self.keys.as_ref().is_some_and(KeyWatch::has_to_look) {
             self.timer_on(LOOK, 33);
@@ -572,13 +578,54 @@ impl Desk {
             if gone {
                 self.end_game();
             }
-        } else if self.waiting.is_empty() && self.auto.is_done() && !self.has_listeners() {
+        } else if self.waiting.is_empty()
+            && self.auto.is_done()
+            && !self.has_listeners()
+            && (!self.used || self.arguments.stay)
+        {
             self.timer_off(SECOND);
         }
         self.auto_tick();
         self.start_wanted_recording();
         self.pack_next();
         self.tell();
+        self.begin_anew();
+    }
+
+    /// Graphics drivers keep much of what they have loaded for a game. A fresh process does not
+    /// have any of it, and nothing can pile up from game to game.
+    fn begin_anew(&mut self) {
+        let done = self.used
+            && self.playing.is_none()
+            && self.waiting.is_empty()
+            && self.packing.is_none()
+            && self.auto.is_done()
+            && self.note.is_none();
+        if !done || self.arguments.stay {
+            self.idle = None;
+            return;
+        }
+        let since = *self.idle.get_or_insert_with(Instant::now);
+        if since.elapsed() < Duration::from_secs(8) {
+            return;
+        }
+        let mut arguments: Vec<_> = std::env::args_os().skip(1).collect();
+        // From an earlier time.
+        if let Some(at) = arguments.iter().position(|a| a == "--after") {
+            arguments.drain(at..(at + 2).min(arguments.len()));
+        }
+        let started = std::env::current_exe().and_then(|own| {
+            Command::new(own)
+                .args(arguments)
+                .args(["--after", &std::process::id().to_string()])
+                .stdin(Stdio::null())
+                .spawn()
+        });
+        // Without a successor, this one goes on.
+        self.used = false;
+        if started.is_ok() {
+            unsafe { PostQuitMessage(0) };
+        }
     }
 
     fn has_listeners(&self) -> bool {

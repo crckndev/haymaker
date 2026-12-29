@@ -2588,6 +2588,7 @@ name = "library"
 version = "0.0.0"
 dependencies = [
  "rusqlite",
+ "serde_json",
 ]
 
 [[package]]

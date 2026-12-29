@@ -27,19 +27,23 @@ impl Global for Shared {}
 /// The user's settings, and the file they are kept in.
 pub struct Prefs {
     pub all: Settings,
+    /// There were no settings before, so this is the first start.
+    pub fresh: bool,
     path: PathBuf,
     saving: Option<Task<()>>,
 }
 
 pub fn install(folder: Option<PathBuf>, path: PathBuf, cx: &mut App) {
-    let all = Settings::load(&path);
+    let fresh = !path.exists();
+    let mut all = Settings::load(&path);
+    if fresh && folder.is_none() {
+        all.storage.folder = Some(crate::folder::suggestion());
+    }
     crate::theme::set_accent(all.window.accent);
     let folder = folder
         .or(all.storage.folder.clone())
         .unwrap_or_else(|| all.storage.folder());
-    let library = std::fs::create_dir_all(&folder)
-        .ok()
-        .and_then(|()| Library::open(&folder).ok());
+    let library = crate::folder::open(&folder);
     let store = cx.new(|cx| {
         let mut store = Store {
             library,
@@ -54,6 +58,7 @@ pub fn install(folder: Option<PathBuf>, path: PathBuf, cx: &mut App) {
     });
     let prefs = cx.new(|_| Prefs {
         all,
+        fresh,
         path,
         saving: None,
     });
@@ -95,6 +100,32 @@ pub fn set_prefs(cx: &mut App, change: impl FnOnce(&mut Settings)) {
 impl Store {
     pub fn folder(&self) -> Option<&Path> {
         self.library.as_ref().map(Library::folder)
+    }
+
+    /// Closes the library, so that its files can be moved.
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.library = None;
+        self.matches = Vec::new();
+        (self.albums, self.edits) = (Vec::new(), Vec::new());
+        (self.exports, self.trashed) = (Vec::new(), Vec::new());
+        cx.notify();
+    }
+
+    /// Goes on with the library in another folder. `false` if that does not work.
+    pub fn open(&mut self, folder: &Path, cx: &mut Context<Self>) -> bool {
+        let Some(library) = crate::folder::open(folder) else {
+            return false;
+        };
+        self.library = Some(library);
+        self.reload(cx);
+        true
+    }
+
+    /// Edits name their files by the whole path, which has changed.
+    pub fn moved_from(&mut self, old: &Path, cx: &mut Context<Self>) {
+        let old = old.to_owned();
+        self.write(cx, move |l| l.moved_from(&old));
+        self.reload(cx);
     }
 
     /// Reads everything again if another program has changed it.

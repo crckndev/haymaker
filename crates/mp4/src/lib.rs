@@ -314,13 +314,7 @@ impl Track {
             full(
                 b"hdlr",
                 0,
-                &join!(
-                    [0; 4],
-                    *handler,
-                    [0; 12],
-                    self.info.name.as_bytes(),
-                    [0]
-                )
+                &join!([0; 4], *handler, [0; 12], self.info.name.as_bytes(), [0])
             ),
             atom(
                 b"minf",

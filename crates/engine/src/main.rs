@@ -16,7 +16,9 @@ mod usage;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Com::CoIncrementMTAUsage;
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
@@ -39,6 +41,8 @@ pub struct Arguments {
     /// Instead of the file in Counter-Strike's folder, and the folder where replays are.
     cs2_file: Option<PathBuf>,
     replays: Option<PathBuf>,
+    /// Do not start anew after a game.
+    stay: bool,
 }
 
 fn main() -> ExitCode {
@@ -52,6 +56,7 @@ fn main() -> ExitCode {
         window: None,
         cs2_file: None,
         replays: None,
+        stay: false,
     };
     let mut given = std::env::args_os().skip(1);
     while let Some(argument) = given.next() {
@@ -78,6 +83,8 @@ fn main() -> ExitCode {
                     .to_string_lossy()
                     .into_owned()
             }
+            Some("--after") => wait_for(given.next()),
+            Some("--stay") => arguments.stay = true,
             Some("--no-tray") => arguments.no_tray = true,
             Some("--silent") => arguments.silent = true,
             Some("--out-of-sight") => arguments.out_of_sight = true,
@@ -98,6 +105,19 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         // Most likely another recorder is running already.
         Err(_) => ExitCode::from(2),
+    }
+}
+
+/// Waits until the recorder that this one follows has ended.
+fn wait_for(process: Option<std::ffi::OsString>) {
+    let id = process.and_then(|id| id.to_str()?.parse().ok());
+    if let Some(id) = id {
+        unsafe {
+            if let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, id) {
+                WaitForSingleObject(process, 20_000);
+                let _ = CloseHandle(process);
+            }
+        }
     }
 }
 

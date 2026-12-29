@@ -1,12 +1,10 @@
 //! Every setting, sorted into pages.
 
-use crate::controls::{
-    Button, Select, Slider, Switch, heading, icon, keycap, row, rows, title,
-};
+use crate::controls::{Button, Select, Slider, Switch, heading, icon, keycap, row, rows, title};
 use crate::overlay;
 use crate::scroller::Scroller;
 use crate::store::{prefs, prefs_entity, set_prefs, store};
-use crate::{format, games, recorder, theme};
+use crate::{folder, format, games, others, recorder, theme};
 use gpui::prelude::*;
 use gpui::*;
 use settings::{ClipSound, Corner, Encoder, Hotkey, KeepIn, Quality, Settings};
@@ -760,9 +758,10 @@ impl SettingsPage {
                                         }
                                     }),
                             )
-                            .child(Button::new("change", "Change").on_click(|_, _, cx| {
-                                pick_folder(cx, |s, f| s.storage.folder = Some(f))
-                            })),
+                            .child(
+                                Button::new("change", "Change")
+                                    .on_click(|_, window, cx| folder::ask_for_library(window, cx)),
+                            ),
                     ),
                     slide(
                         "limit",
@@ -801,7 +800,9 @@ impl SettingsPage {
                                 .child(buffer),
                         )
                         .child(Button::new("buffer", "Change").on_click(|_, _, cx| {
-                            pick_folder(cx, |s, f| s.storage.buffer = Some(f))
+                            folder::pick(cx, |new, cx| {
+                                cx.update(|cx| set_prefs(cx, |s| s.storage.buffer = Some(new)));
+                            })
                         })),
                 )],
             ),
@@ -1001,6 +1002,7 @@ impl SettingsPage {
                         .gap(px(12.))
                         .children(tiles.collect::<Vec<_>>()),
                 ),
+            section("Other recorders", others::rows()),
             section(
                 "How it stays light",
                 vec![
@@ -1089,26 +1091,6 @@ impl SettingsPage {
         }
         cx.notify();
     }
-}
-
-fn pick_folder(cx: &mut App, change: impl FnOnce(&mut Settings, std::path::PathBuf) + 'static) {
-    let picked = cx.prompt_for_paths(PathPromptOptions {
-        files: false,
-        directories: true,
-        multiple: false,
-        prompt: Some("Choose".into()),
-    });
-    cx.spawn(async move |cx| {
-        if let Ok(Ok(Some(mut folders))) = picked.await
-            && let Some(folder) = folders.pop()
-        {
-            cx.update(|cx| {
-                set_prefs(cx, |s| change(s, folder));
-                overlay::note("info-fill", "Used from the next start on", cx);
-            });
-        }
-    })
-    .detach();
 }
 
 impl Render for SettingsPage {

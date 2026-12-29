@@ -8,10 +8,10 @@ use crate::library_page::LibraryPage;
 use crate::overlay::{self, Overlay};
 use crate::settings_page::SettingsPage;
 use crate::stats::StatsPage;
-use crate::store::{prefs, store};
+use crate::store::{prefs, prefs_entity, store};
 use crate::text_field::{Changed, Done, Leave, TextField};
 use crate::viewer::Viewer;
-use crate::{editor, exports, format, panel, pictures, recorder, theme};
+use crate::{editor, exports, format, panel, pictures, recorder, theme, welcome};
 use gpui::prelude::*;
 use gpui::*;
 use serde::{Deserialize, Serialize};
@@ -279,6 +279,9 @@ impl Shell {
         recorder::connect(cx);
         cx.observe(&recorder::recorder(cx), |_, _, cx| cx.notify())
             .detach();
+        if prefs_entity(cx).read(cx).fresh {
+            window.defer(cx, welcome::open);
+        }
         Self {
             place: Place::Home,
             since: Instant::now(),
@@ -785,7 +788,7 @@ impl Render for Shell {
 impl Shell {
     /// One line about what the window is doing.
     pub fn describe(&self, cx: &App) -> String {
-        let store = store::store(cx);
+        let store = store(cx);
         let clips = store.read(cx).clips().count();
         let viewer = self.viewer.as_ref().map(|v| v.read(cx).describe());
         let editor = self.editor.as_ref().map(|e| e.read(cx).describe());

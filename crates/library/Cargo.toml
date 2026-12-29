@@ -11,3 +11,4 @@ workspace = true
 
 [dependencies]
 rusqlite = { version = "=0.44.0", features = ["bundled"] }
+serde_json.workspace = true
