@@ -97,6 +97,8 @@ pub enum State {
 pub struct Status {
     pub state: State,
     pub game: Option<String>,
+    /// It is the desktop, and not a game.
+    pub desktop: bool,
     /// File name of the game's program.
     pub program: Option<String>,
     /// The number that Windows has given the game, or 0.

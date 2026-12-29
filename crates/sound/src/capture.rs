@@ -213,6 +213,22 @@ mod tests {
     use super::*;
     use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
+    /// Only counts what comes, and keeps nothing of it.
+    #[test]
+    #[ignore = "needs a sound device"]
+    fn hears_everything_but_one_program() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let mut capture = Capture::open(Source::AllBut(std::process::id())).unwrap();
+        let mut count = 0;
+        for _ in 0..50 {
+            std::thread::sleep(VISIT);
+            capture
+                .read(|_, samples| count += samples.len() / 2)
+                .unwrap();
+        }
+        assert!(count > 40_000, "{count}");
+    }
+
     /// Opens this program's own sound, which is silent, so nothing of the user is recorded.
     #[test]
     #[ignore = "needs a sound device"]

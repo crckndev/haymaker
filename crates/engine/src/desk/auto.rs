@@ -246,7 +246,11 @@ impl Desk {
         let all = &self.settings.auto_clips;
         let other =
             |p: &super::Playing| !matches!(p.origin.key.as_str(), "cs2" | "siege" | "fortnite");
-        all.on && all.loud_moments && self.playing.as_ref().is_some_and(other)
+        let game = self
+            .playing
+            .as_ref()
+            .filter(|playing| !playing.is_desktop());
+        all.on && all.loud_moments && game.is_some_and(other)
     }
 
     pub(super) fn hear_auto(&mut self, heard: Heard) {

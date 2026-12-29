@@ -194,7 +194,9 @@ fn record(options: &Options, stop: &AtomicBool) -> Result<String> {
 
     let mut source: Box<dyn Source> = match options.capture {
         Capture::Window(limit) => Box::new(WindowCapture::new(&gpu, window, limit)?),
-        Capture::Monitor(limit) => Box::new(WindowCapture::for_monitor(&gpu, monitor, limit)?),
+        Capture::Monitor(limit) => {
+            Box::new(WindowCapture::for_monitor(&gpu, monitor, limit, false)?)
+        }
         Capture::Screen => Box::new(ScreenCapture::new(&gpu, monitor, Default::default())?),
     };
     let first = loop {

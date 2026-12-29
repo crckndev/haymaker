@@ -33,6 +33,10 @@ pub struct Recording {
     pub replay: bool,
     /// Also record every match from start to end.
     pub whole_matches: bool,
+    /// While no game runs, keep the last minutes of a screen.
+    pub desktop: bool,
+    /// Which screen, by Windows' name for it. Without one, it is the main screen.
+    pub screen: Option<String>,
     pub quality: Quality,
     pub fps: u32,
     /// Megabits per second.
@@ -54,6 +58,8 @@ impl Default for Recording {
         Self {
             replay: true,
             whole_matches: false,
+            desktop: false,
+            screen: None,
             quality: Quality::P1080,
             fps: 60,
             bitrate: 25,
@@ -451,7 +457,7 @@ impl Default for Window {
             card_width: 280.,
             hover_play: true,
             start_with_windows: false,
-            close_for_games: true,
+            close_for_games: false,
             timeline: 330.,
             cs2_hint_seen: false,
         }

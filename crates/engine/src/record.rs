@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct3D11::*;
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow};
+use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow};
 use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
 use windows::Win32::System::Threading::{
     AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, GetCurrentProcess,
@@ -34,6 +34,8 @@ pub type Loud = Arc<dyn Fn(i64) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Options {
+    /// Records a whole screen instead of a window: the one with this name, or the main one.
+    pub desktop: Option<Option<String>>,
     pub window: isize,
     pub process: u32,
     /// Height of the recorded picture. `None` keeps the game's own.
@@ -86,7 +88,11 @@ pub struct Session {
 impl Session {
     pub fn start(options: Options) -> Self {
         let shared = Arc::new(Shared::default());
-        let tracks = tracks(&options.sound);
+        let mut tracks = tracks(&options.sound);
+        if options.desktop.is_some() {
+            let whole = tracks.iter_mut().filter(|t| t.kind == TrackKind::Game);
+            whole.for_each(|track| track.name = "Desktop".into());
+        }
         *lock(&shared.sounds) = tracks.iter().map(|t| t.name.clone()).collect();
         let fps = options.fps;
         let start = |name: &str, work: Box<dyn FnOnce() + Send>| {
@@ -203,12 +209,16 @@ fn pictures(options: &Options, tracks: &[TrackDesc], shared: &Shared) {
     let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
     let _on_time = OnTime::new(windows::core::w!("Capture"));
     let window = HWND(options.window as *mut _);
+    // The desktop is always there, and never minimized.
+    let desktop = options.desktop.is_some();
+    let is_there = || desktop || unsafe { IsWindow(Some(window)).as_bool() };
+    let is_small = || !desktop && unsafe { IsIconic(window).as_bool() };
     let stopped = || shared.stop.load(Ordering::Relaxed);
     // What has failed is not tried again before everything else.
     let mut failed: Vec<Choice> = Vec::new();
     let mut tries = 0;
-    while !stopped() && unsafe { IsWindow(Some(window)).as_bool() } {
-        if shared.paused.load(Ordering::Relaxed) || unsafe { IsIconic(window).as_bool() } {
+    while !stopped() && is_there() {
+        if shared.paused.load(Ordering::Relaxed) || is_small() {
             std::thread::sleep(Duration::from_millis(150));
             continue;
         }
@@ -262,27 +272,17 @@ fn record(
     failed: &[Choice],
     chosen: &mut Option<Choice>,
 ) -> Result<End> {
-    let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY) };
+    let desktop = options.desktop.is_some();
+    let monitor = match &options.desktop {
+        Some(id) => {
+            let screen = gpu::screen(id.as_deref());
+            screen.ok_or(Error::Unsupported("a screen"))?.monitor
+        }
+        None => unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY) },
+    };
     let gpu = Gpu::for_monitor(monitor)?;
     let stopped = || shared.stop.load(Ordering::Relaxed);
-    // On HDR screens, pictures with eight bits per color would look washed out.
-    let mut white = gpu::white_of(monitor);
-    let capture = WindowCapture::supported().and_then(|()| match white {
-        Some(_) => WindowCapture::with_light(&gpu, window, Limit::Pairs),
-        None => WindowCapture::new(&gpu, window, Limit::Pairs),
-    });
-    let mut source: Box<dyn Source> = match capture {
-        Ok(capture) if capture.is_borderless || options.window == 0 => {
-            capture.show_cursor(options.cursor);
-            Box::new(capture)
-        }
-        // Older versions draw a frame around the game, so there the screen is recorded, but
-        // only the part with the game, and only while it is in front.
-        _ => {
-            white = None;
-            Box::new(ScreenCapture::new(&gpu, monitor, window)?)
-        }
-    };
+    let (mut source, white) = open_source(options, &gpu, monitor, window)?;
     let started = Instant::now();
     let first = loop {
         if let Some(frame) = source.next()? {
@@ -359,6 +359,11 @@ fn record(
     *lock(&shared.trouble) = None;
     shared.dropped.store(0, Ordering::Relaxed);
 
+    if desktop {
+        // Windows only sends a new picture when something on the screen has changed, which may
+        // take hours. A new capture begins with what is there now.
+        source = open_source(options, &gpu, monitor, window)?.0;
+    }
     let mut ticker = Ticker::new(options.fps)?;
     // Pictures are taken at the end of each step.
     let taken = clock_now() + 10_000_000 / i64::from(options.fps);
@@ -406,15 +411,16 @@ fn record(
             .dropped
             .store(missed_all + encoder.skipped(), Ordering::Relaxed);
         // On the screen, there could be anything in front of the game.
-        let hidden = source.sees_everything() && !is_in_front(window);
+        let hidden = !desktop && source.sees_everything() && !is_in_front(window);
         let next = if hidden { None } else { source.next()? };
         let Some(frame) = next else {
             last!();
             encoder.repeat(tick.index)?;
             // Without a new picture for long, the game is hidden or gone.
             if last_new.elapsed() > Duration::from_secs(2) && tick.index % 30 == 0 {
-                let gone =
-                    unsafe { IsIconic(window).as_bool() || !IsWindow(Some(window)).as_bool() };
+                // A desktop can stand still for hours.
+                let gone = !desktop
+                    && unsafe { IsIconic(window).as_bool() || !IsWindow(Some(window)).as_bool() };
                 if gone || shared.paused.load(Ordering::Relaxed) {
                     encoder.finish()?;
                     return Ok(End::Again);
@@ -508,6 +514,34 @@ fn hand_over(
         encoder.submit(image.index, image.tick)?;
     }
     Ok(())
+}
+
+/// Opens the best way to get pictures that this Windows version has. Also says how bright white is,
+/// if the pictures hold linear light.
+fn open_source(
+    options: &Options,
+    gpu: &Gpu,
+    monitor: HMONITOR,
+    window: HWND,
+) -> Result<(Box<dyn Source>, Option<f32>)> {
+    let desktop = options.desktop.is_some();
+    // On HDR screens, pictures with eight bits per color would look washed out.
+    let white = gpu::white_of(monitor);
+    let capture = WindowCapture::supported().and_then(|()| match white {
+        _ if desktop => WindowCapture::for_monitor(gpu, monitor, Limit::Pairs, white.is_some()),
+        Some(_) => WindowCapture::with_light(gpu, window, Limit::Pairs),
+        None => WindowCapture::new(gpu, window, Limit::Pairs),
+    });
+    Ok(match capture {
+        Ok(capture) if capture.is_borderless => {
+            // Without the pointer, nobody can follow what happens on a desktop.
+            capture.show_cursor(options.cursor || desktop);
+            (Box::new(capture), white)
+        }
+        // Older versions draw a frame around the game, so there the screen is recorded, but
+        // only the part with the game, and only while it is in front.
+        _ => (Box::new(ScreenCapture::new(gpu, monitor, window)?), None),
+    })
 }
 
 /// Whether the user is in this window, or in another one of the same program.
@@ -625,6 +659,8 @@ struct Line {
 
 enum From {
     Game(u32),
+    /// Everything that is audible, except for one program.
+    Everything(Option<String>),
     Program(String),
     Mic(Option<String>),
 }
@@ -634,6 +670,14 @@ impl Line {
         self.next_try = Instant::now() + Duration::from_secs(3);
         let source = match &self.from {
             From::Game(process) => sound::Source::Program(*process),
+            From::Everything(but) => {
+                let found = but
+                    .as_ref()
+                    .map(|name| sound::programs(std::slice::from_ref(name)));
+                let found = found.as_ref().and_then(|found| found.first());
+                // Without a voice chat, only the sounds of this program are left out.
+                sound::Source::AllBut(found.map_or(std::process::id(), |found| found.0))
+            }
             From::Program(name) => match sound::programs(std::slice::from_ref(name)).first() {
                 Some((process, _)) => sound::Source::Program(*process),
                 None => return,
@@ -642,7 +686,7 @@ impl Line {
         };
         self.open = sound::Capture::open(source).ok();
         // Windows 10 before 2004 cannot listen to single programs.
-        if self.open.is_none() && matches!(self.from, From::Game(_)) {
+        if self.open.is_none() && matches!(self.from, From::Game(_) | From::Everything(_)) {
             self.open = sound::Capture::open(sound::Source::All).ok();
         }
     }
@@ -659,6 +703,11 @@ fn sounds(options: &Options, tracks: &[TrackDesc], shared: &Shared) {
             let from = match desc.kind {
                 TrackKind::Voice => From::Program(format!("{}.exe", desc.name)),
                 TrackKind::Mic => From::Mic(options.sound.mic_device.clone()),
+                _ if options.desktop.is_some() => {
+                    // What has a track of its own is left out here, or it would be there twice.
+                    let voice = tracks.iter().find(|t| t.kind == TrackKind::Voice);
+                    From::Everything(voice.map(|t| format!("{}.exe", t.name)))
+                }
                 _ => From::Game(options.process),
             };
             Line {
@@ -682,7 +731,16 @@ fn sounds(options: &Options, tracks: &[TrackDesc], shared: &Shared) {
         }
         let store = lock(&shared.store).clone();
         let muted = shared.mic_muted.load(Ordering::Relaxed);
+        // Once the voice chat has started, the desktop goes on without it.
+        let apart = |line: &Line| matches!(line.from, From::Program(_)) && line.open.is_some();
+        let apart = lines.iter().any(apart);
         for line in &mut lines {
+            let own = sound::Source::AllBut(std::process::id());
+            let all = |open: &sound::Capture| open.source == own;
+            let twice = apart && matches!(line.from, From::Everything(Some(_)));
+            if twice && line.open.as_ref().is_some_and(all) && Instant::now() >= line.next_try {
+                line.open();
+            }
             if line.open.is_none() && Instant::now() >= line.next_try {
                 line.open();
             }

@@ -76,14 +76,14 @@ impl WindowCapture {
         )
     }
 
-    /// Captures everything on one monitor. Only for comparison: it sees more than the game.
-    pub fn for_monitor(gpu: &Gpu, monitor: HMONITOR, limit: Limit) -> Result<Self> {
+    /// Captures everything on one monitor, with linear light if it is an HDR screen.
+    pub fn for_monitor(gpu: &Gpu, monitor: HMONITOR, limit: Limit, light: bool) -> Result<Self> {
         let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
         Self::start(
             gpu,
             unsafe { interop.CreateForMonitor(monitor)? },
             limit,
-            false,
+            light,
         )
     }
 

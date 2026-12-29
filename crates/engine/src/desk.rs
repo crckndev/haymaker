@@ -97,7 +97,14 @@ struct Playing {
     marks: Vec<(i64, String)>,
 }
 
+/// What the desktop is called where games have their names.
+const DESKTOP: &str = "Desktop";
+
 impl Playing {
+    fn is_desktop(&self) -> bool {
+        self.game.window == 0
+    }
+
     fn mark(&mut self, time: i64, word: String) {
         self.marks.push((time, word));
         if self.marks.len() > 2000 {
@@ -328,6 +335,7 @@ pub fn run(arguments: Arguments) -> gpu::Result<()> {
         desk.tell();
         let given = desk.arguments.window.map(|window| HWND(window as *mut _));
         desk.look_at(given.unwrap_or_else(|| GetForegroundWindow()));
+        desk.start_desktop();
         DESK.with(|slot| *slot.borrow_mut() = Some(desk));
         let hook = SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
@@ -462,13 +470,30 @@ impl Desk {
                     self.start_session();
                 }
             }
+            // Nobody wants a recording of the desktop to end because of a game.
+            Some(playing) if playing.is_desktop() && playing.recording.is_some() => {}
             // Another game goes first only once the one before has ended.
-            Some(playing) if unsafe { WaitForSingleObject(playing.process, 0) } == WAIT_TIMEOUT => {
-            }
+            Some(playing)
+                if !playing.is_desktop()
+                    && unsafe { WaitForSingleObject(playing.process, 0) } == WAIT_TIMEOUT => {}
             _ => {
                 self.end_game();
                 self.start_game(game);
             }
+        }
+    }
+
+    /// Keeps the last minutes of a screen while no game runs, if that is wanted.
+    fn start_desktop(&mut self) {
+        if self.settings.recording.desktop && self.playing.is_none() {
+            self.start_game(Game {
+                window: 0,
+                // This program is there for as long as the desktop is recorded.
+                process: std::process::id(),
+                program: String::new(),
+                key: DESKTOP.into(),
+                name: DESKTOP.into(),
+            });
         }
     }
 
@@ -534,7 +559,9 @@ impl Desk {
             .iter()
             .find(|r| r.program.eq_ignore_ascii_case(&playing.game.program));
         let quality = rule.and_then(|r| r.quality).unwrap_or(recording.quality);
+        let desktop = playing.is_desktop().then(|| recording.screen.clone());
         let options = Options {
+            desktop,
             window: playing.game.window,
             process: playing.game.process,
             height: quality.height(),
@@ -600,6 +627,7 @@ impl Desk {
             let gone = unsafe { WaitForSingleObject(playing.process, 0) } != WAIT_TIMEOUT;
             if gone {
                 self.end_game();
+                self.start_desktop();
             }
         } else if self.waiting.is_empty()
             && self.auto.is_done()
@@ -928,10 +956,9 @@ impl Desk {
             && !self.paused
             // Nobody wants to see the menu.
             && self.auto.in_match != Some(false);
-        if wanted
-            && self.playing.as_ref().is_some_and(|p| p.recording.is_none())
-            && self.running().is_some()
-        {
+        // A desktop has no matches.
+        let waits = |p: &Playing| p.recording.is_none() && !p.is_desktop();
+        if wanted && self.playing.as_ref().is_some_and(waits) && self.running().is_some() {
             self.start_recording(false);
         }
     }
@@ -985,7 +1012,13 @@ impl Desk {
         if to <= from + fps {
             return;
         }
-        let whole = self.settings.recording.whole_matches;
+        let desktop = self.playing.as_ref().is_some_and(Playing::is_desktop);
+        let whole = self.settings.recording.whole_matches && !desktop;
+        if desktop {
+            // A game may have started meanwhile.
+            self.looks = 1;
+            self.timer_on(AGAIN, 500);
+        }
         let since = start + (from * 10_000_000 / fps) as i64;
         let marks = self
             .playing
@@ -1304,6 +1337,13 @@ impl Desk {
             self.voice = None;
             self.listen_again();
         }
+        let wanted = |s: &Settings| s.recording.desktop.then(|| s.recording.screen.clone());
+        if wanted(&old) != wanted(&self.settings) {
+            if self.playing.as_ref().is_some_and(Playing::is_desktop) {
+                self.end_game();
+            }
+            self.start_desktop();
+        }
         let loud = self.wants_loud();
         let new = &self.settings;
         if self.playing.is_none() {
@@ -1359,6 +1399,7 @@ impl Desk {
             return status;
         };
         status.game = Some(playing.game.name.clone());
+        status.desktop = playing.is_desktop();
         status.program = Some(playing.game.program.clone());
         status.process = playing.game.process;
         status.recording_ms = playing
