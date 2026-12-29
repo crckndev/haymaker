@@ -1,7 +1,7 @@
 # Security
 
-Please report security problems in private, with "Report a vulnerability" on the Security page of
-this repository. You will get an answer within a week.
+Please do not write the details of a security problem into a public issue. Open an issue that only
+says that you found one, and you will be told where to send the rest.
 
 Of interest are, for example:
 
