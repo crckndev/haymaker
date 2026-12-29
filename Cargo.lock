@@ -141,6 +141,8 @@ dependencies = [
  "gpui_renderer_d3d11",
  "image",
  "media",
+ "raw-window-handle",
+ "windows 0.101.0",
 ]
 
 [[package]]

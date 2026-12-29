@@ -1,7 +1,7 @@
 //! A stand-in for a demanding game: borderless, unlimited frame rate, GPU always full.
 //!
-//! It opens on the second monitor when there is one, and never takes focus, so the PC stays
-//! usable while it runs.
+//! It opens on the second monitor and never takes focus, so the PC stays usable while it
+//! runs. The main monitor needs `--main-screen`.
 //!
 //! Every frame carries its own number as 32 black and white cells along the top edge, so a
 //! recording can be checked for missing and repeated frames.
@@ -136,10 +136,11 @@ impl Game {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let main = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
             let other = monitors().into_iter().find(|&m| m != main);
+            // The main monitor is only ever used when asked for by name.
             let monitor = if main_screen {
                 main
             } else {
-                other.unwrap_or(main)
+                other.ok_or("no second monitor")?
             };
             let mut info = MONITORINFO {
                 cbSize: size_of::<MONITORINFO>() as u32,
@@ -171,6 +172,9 @@ impl Game {
                 Some(instance),
                 None,
             )?;
+            if !main_screen && MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY) == main {
+                return Err("the window ended up on the main monitor, so it stays hidden".into());
+            }
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
 
             let gpu = Gpu::for_monitor(monitor)?;

@@ -15,4 +15,6 @@ media.workspace = true
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 gpui_renderer_d3d11 = "=0.3.0"
+raw-window-handle = "0.6"
+windows = { workspace = true, features = ["Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
 image = { version = "0.25", default-features = false }

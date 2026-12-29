@@ -6,10 +6,14 @@ use gpui::{
 };
 use gpui_renderer_d3d11::{adapter_luid, set_external_image};
 use media::{PictureChain, VideoReader};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
 
 struct Player {
     picture: Arc<RenderImage>,
@@ -64,27 +68,33 @@ fn main() {
         println!("app VIDEO [SECONDS]");
         return;
     };
+    let dry_run = std::env::var_os("DRY_RUN").is_some();
     let report_after = args
         .next()
         .and_then(|s| s.to_str()?.parse().ok())
         .map(Duration::from_secs_f64);
     gpui_platform::application().run(move |cx: &mut App| {
-        // Tests stay out of the way: on the second monitor if there is one, without focus.
+        // Test windows never appear on the main monitor. Without a second one there is no test.
         let main = cx.primary_display().map(|d| d.id());
-        let other = cx.displays().into_iter().find(|d| Some(d.id()) != main);
-        let area = other
-            .map(|d| d.bounds())
-            .unwrap_or_else(|| Bounds::centered(None, size(px(900.), px(560.)), cx));
+        let Some(other) = cx.displays().into_iter().find(|d| Some(d.id()) != main) else {
+            eprintln!("error: no second monitor");
+            return cx.quit();
+        };
         let bounds = Bounds::new(
-            area.origin + point(px(60.), px(60.)),
+            other.bounds().origin + point(px(60.), px(60.)),
             size(px(900.), px(560.)),
         );
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
+            // Naming the display matters: a position alone is moved to the main one.
+            display_id: Some(other.id()),
             focus: false,
+            show: false,
+            inactive_frame_interval: None,
             ..Default::default()
         };
-        let opened = cx.open_window(options, move |_, cx| {
+        let opened = cx.open_window(options, move |window, cx| {
+            show_beside_main(window, dry_run);
             // One dark pixel stands in until the first video picture arrives.
             let dark = image::RgbaImage::from_pixel(1, 1, image::Rgba([0x2a, 0x2a, 0x2a, 0xff]));
             let picture = Arc::new(RenderImage::new(vec![image::Frame::new(dark)]));
@@ -105,10 +115,13 @@ fn main() {
                 report_after,
             })
         });
-        if let Err(error) = opened {
-            eprintln!("error: {error}");
-            cx.quit();
-        }
+        cx.spawn(async move |cx| {
+            if let Err(error) = opened.await {
+                eprintln!("error: {error}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
     });
 }
 
@@ -131,4 +144,67 @@ fn play(
             shown.fetch_add(1, Ordering::Relaxed);
         }
     }
+}
+
+/// Moves the still hidden window to the second monitor, checks that it arrived, and only then
+/// shows it, without focus. Ends the test when any step fails.
+fn show_beside_main(window: &Window, dry_run: bool) {
+    let handle = HasWindowHandle::window_handle(window).map(|h| h.as_raw());
+    let Ok(RawWindowHandle::Win32(handle)) = handle else {
+        std::process::exit(1)
+    };
+    let window = HWND(handle.hwnd.get() as *mut _);
+    let beside = || -> Option<RECT> {
+        let main = unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) };
+        let other = monitors().into_iter().find(|&m| m != main)?;
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let mut area = RECT::default();
+        unsafe {
+            GetMonitorInfoW(other, &mut info).ok().ok()?;
+            let (x, y) = (info.rcWork.left + 60, info.rcWork.top + 60);
+            SetWindowPos(window, None, x, y, 900, 560, SWP_NOACTIVATE | SWP_NOZORDER).ok()?;
+            GetWindowRect(window, &mut area).ok()?;
+        }
+        let touches = |m| unsafe { MonitorFromRect(&area, MONITOR_DEFAULTTONULL) } == m;
+        (touches(other) && !touches(main) && !overlaps_main(&area)).then_some(area)
+    };
+    let hidden = !unsafe { IsWindowVisible(window) }.as_bool();
+    let place = beside();
+    println!("hidden until now: {hidden}, place beside the main monitor: {place:?}");
+    if place.is_none() || dry_run {
+        std::process::exit(i32::from(place.is_none()));
+    }
+    let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
+}
+
+/// The main monitor always starts at zero.
+fn overlaps_main(area: &RECT) -> bool {
+    let main = unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) };
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    if !unsafe { GetMonitorInfoW(main, &mut info) }.as_bool() {
+        return true;
+    }
+    let m = info.rcMonitor;
+    area.left < m.right && area.right > m.left && area.top < m.bottom && area.bottom > m.top
+}
+
+fn monitors() -> Vec<HMONITOR> {
+    unsafe extern "system" fn add(
+        monitor: HMONITOR,
+        _: HDC,
+        _: *mut RECT,
+        list: LPARAM,
+    ) -> windows::core::BOOL {
+        unsafe { (*(list.0 as *mut Vec<HMONITOR>)).push(monitor) };
+        true.into()
+    }
+    let mut list = Vec::new();
+    let _ = unsafe { EnumDisplayMonitors(None, None, Some(add), LPARAM(&raw mut list as isize)) };
+    list
 }
