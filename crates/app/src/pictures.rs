@@ -24,15 +24,19 @@ pub enum Kind {
 /// Enough for the largest screens, and a few clips to scrub through.
 const LIMITS: [(Kind, usize); 3] = [(Kind::Whole, 140), (Kind::Strip, 4), (Kind::Soft, 6)];
 
+/// One size of a picture. The same clip can be on a page several times.
 struct Slot {
+    /// In screen pixels, or nothing for kinds with a size of their own.
+    size: (u32, u32),
     /// `None` until loaded, and for good when the file cannot be read.
     image: Option<Arc<RenderImage>>,
-    /// The size it was last asked for, in screen pixels.
-    size: (u32, u32),
     loading: bool,
     since: Instant,
     used: u64,
 }
+
+/// How many sizes of one picture are kept.
+const SIZES: usize = 3;
 
 #[derive(Clone)]
 pub struct Picture {
@@ -43,7 +47,7 @@ pub struct Picture {
 
 #[derive(Default)]
 struct Pictures {
-    slots: HashMap<(Kind, PathBuf), Slot>,
+    slots: HashMap<(Kind, PathBuf), Vec<Slot>>,
     replaced: Vec<Arc<RenderImage>>,
     clock: u64,
 }
@@ -59,45 +63,49 @@ pub fn get(
     view: EntityId,
     cx: &mut App,
 ) -> Option<Picture> {
+    let size = if kind == Kind::Whole { size } else { (0, 0) };
     let pictures = cx.default_global::<Pictures>();
     pictures.clock += 1;
     let clock = pictures.clock;
     let key = (kind, file.to_owned());
-    let slot = pictures.slots.entry(key.clone()).or_insert_with(|| Slot {
+    let slots = pictures.slots.entry(key.clone()).or_default();
+    // Until this size is there, another one has to do.
+    let other = slots.iter().filter(|slot| slot.size != size);
+    let other = other.max_by_key(|slot| (slot.image.is_some(), slot.size));
+    let other = other.and_then(|slot| slot.image.clone());
+    let instead = other.map(|image| Picture { image, opacity: 1. });
+    if let Some(slot) = slots.iter_mut().find(|slot| slot.size == size) {
+        slot.used = clock;
+        let opacity = match kind {
+            // Takes the place of a picture that is already there.
+            Kind::Strip => 1.,
+            _ => theme::progress(slot.since, theme::FADE),
+        };
+        let image = slot.image.clone();
+        return image.map(|image| Picture { image, opacity }).or(instead);
+    }
+    // While a window is resized, there is a new size with every frame.
+    if instead.is_some() && slots.iter().any(|slot| slot.loading) {
+        return instead;
+    }
+    slots.push(Slot {
+        size,
         image: None,
-        size: (0, 0),
-        loading: false,
+        loading: true,
         since: Instant::now(),
         used: clock,
     });
-    slot.used = clock;
-    let fits = slot.size == size || (kind != Kind::Whole && slot.size != (0, 0));
-    let load_now = !fits && !slot.loading;
-    if load_now {
-        (slot.size, slot.loading) = (size, true);
-    }
-    let opacity = match kind {
-        // Takes the place of a picture that is already there.
-        Kind::Strip => 1.,
-        _ => theme::progress(slot.since, theme::FADE),
-    };
-    let image = slot.image.clone();
-    if load_now {
-        load(key, size, view, cx);
-    }
-    Some(Picture {
-        image: image?,
-        opacity,
-    })
+    load(key, size, view, cx);
+    instead
 }
 
 /// Loads a file again after it changed.
 pub fn forget(file: &Path, cx: &mut App) {
     let pictures = cx.default_global::<Pictures>();
     for kind in [Kind::Whole, Kind::Strip, Kind::Soft] {
-        if let Some(slot) = pictures.slots.remove(&(kind, file.to_owned())) {
-            pictures.replaced.extend(slot.image);
-        }
+        let slots = pictures.slots.remove(&(kind, file.to_owned()));
+        let images = slots.into_iter().flatten().filter_map(|slot| slot.image);
+        pictures.replaced.extend(images);
     }
 }
 
@@ -110,18 +118,37 @@ pub fn free(image: Arc<RenderImage>, cx: &mut App) {
 pub fn trim(window: &mut Window, cx: &mut App) {
     let pictures = cx.default_global::<Pictures>();
     let mut gone = std::mem::take(&mut pictures.replaced);
-    for (kind, limit) in LIMITS {
-        let held = pictures.slots.iter();
-        let held = held.filter(|(key, slot)| key.0 == kind && !slot.loading);
-        let mut held: Vec<_> = held.map(|(key, slot)| (slot.used, key.clone())).collect();
-        if held.len() <= limit {
-            continue;
-        }
-        held.sort_unstable_by_key(|entry| entry.0);
-        for (_, key) in &held[..held.len() - limit] {
-            gone.extend(pictures.slots.remove(key).and_then(|slot| slot.image));
+    for slots in pictures.slots.values_mut() {
+        while slots.len() > SIZES {
+            let old = slots.iter().enumerate().filter(|(_, slot)| !slot.loading);
+            let Some((index, _)) = old.min_by_key(|(_, slot)| slot.used) else {
+                break;
+            };
+            gone.extend(slots.remove(index).image);
         }
     }
+    for (kind, limit) in LIMITS {
+        let of_kind = pictures.slots.iter().filter(|(key, _)| key.0 == kind);
+        let count: usize = of_kind.clone().map(|(_, slots)| slots.len()).sum();
+        if count <= limit {
+            continue;
+        }
+        let held = of_kind.flat_map(|(key, slots)| slots.iter().map(move |slot| (key, slot)));
+        let held = held.filter(|(_, slot)| !slot.loading);
+        let mut held: Vec<_> = held
+            .map(|(key, slot)| (slot.used, key.clone(), slot.size))
+            .collect();
+        held.sort_unstable_by_key(|entry| entry.0);
+        for (_, key, size) in held.into_iter().take(count - limit) {
+            let Some(slots) = pictures.slots.get_mut(&key) else {
+                continue;
+            };
+            if let Some(index) = slots.iter().position(|slot| slot.size == size) {
+                gone.extend(slots.remove(index).image);
+            }
+        }
+    }
+    pictures.slots.retain(|_, slots| !slots.is_empty());
     for image in gone {
         let _ = window.drop_image(image);
     }
@@ -140,15 +167,20 @@ fn load(key: (Kind, PathBuf), size: (u32, u32), view: EntityId, cx: &mut App) {
         let image = work.await;
         cx.update(|cx| {
             let pictures = cx.default_global::<Pictures>();
-            let Some(slot) = pictures.slots.get_mut(&key) else {
+            let Some(slots) = pictures.slots.get_mut(&key) else {
+                return;
+            };
+            let other = slots.iter().any(|slot| slot.image.is_some());
+            let Some(slot) = slots.iter_mut().find(|slot| slot.size == size) else {
                 return;
             };
             slot.loading = false;
-            match slot.image.take() {
-                Some(old) => pictures.replaced.push(old),
-                None => slot.since = Instant::now(),
-            }
             slot.image = image.map(Arc::new);
+            slot.since = Instant::now();
+            // It takes the place of another size, and must not fade in once more.
+            if other && let Some(before) = slot.since.checked_sub(theme::FADE) {
+                slot.since = before;
+            }
             cx.notify(view);
         });
     })
