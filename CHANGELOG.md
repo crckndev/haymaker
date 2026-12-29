@@ -1,6 +1,43 @@
 # Changes
 
-## Not released yet
+## 0.1.0 (2026-12-29)
 
-The first version: recorder, automatic clips for Counter-Strike 2, Rainbow Six Siege and Fortnite,
-library, editor, exports, and the panel over the game.
+The first release. It has been tried on one PC, with an NVIDIA graphics card and Windows 11.
+
+### Recording
+
+- Keeps the last minutes of a game. A tap on F9 saves 30 seconds, holding it saves two minutes.
+- Records the desktop too: click "Waiting for a game" at the top left and choose a screen. A game
+  takes over when it starts, and the desktop comes back afterwards. This records everything on
+  that screen, so it is off until you turn it on.
+- Game, voice chat and microphone are separate tracks.
+- Clips by voice: say the name and "clip that". Nothing you say leaves the PC.
+- Video is encoded by the graphics card: directly on NVIDIA, through Media Foundation on others.
+
+### Automatic clips
+
+- Counter-Strike 2, through Valve's Game State Integration.
+- Rainbow Six Siege and Fortnite, from the replays that they write.
+- Loud moments in every other game.
+
+### Window
+
+- Home page, library grouped by match, albums, player, statistics and settings.
+- Pages, cards, menus, dialogs, tabs and buttons are animated.
+- The window remembers its screen and its place, and stays open when a game starts. Settings can
+  make it close instead.
+- A panel over the game with the latest clips, on Alt+F9.
+
+### Editor
+
+- Several tracks, speed ramps, titles, captions, filters, effects, transitions and music.
+- Vertical video, and montages that cut to the beat of a song.
+- Clips that were only cut are copied without loss.
+
+### Good to know
+
+- The programs are not signed yet, so Windows may show a warning at the first start.
+- AMD, Intel, Windows 10 and HDR are written, but were never run on the real thing.
+- Automatic clips were tested with made-up matches and sample replays, not yet with whole real
+  matches.
+- Recording the desktop was tested with a test picture, not yet in daily use.

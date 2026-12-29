@@ -7,13 +7,21 @@ makes clips by itself: kills, aces, wins.
 
 ![The home page, with the latest match and the newest clips](docs/pictures/home.webp)
 
-There is no release yet. It has been tried on one PC with an NVIDIA graphics card and Windows 11.
-Everything for other hardware is written, but not proven.
+## Download
+
+Get the zip file from the [latest release](https://github.com/crckndev/haymaker/releases/latest),
+unpack it anywhere and start `haymaker.exe`. Keep `engine.exe` next to it, that is the recorder.
+The programs are not signed yet, so Windows may show a warning at the first start.
+
+It has been tried on one PC with an NVIDIA graphics card and Windows 11. Everything for other
+hardware is written, but not proven. What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 
 - **Saves what just happened.** A tap on F9 saves the last 30 seconds, holding it saves two
   minutes. All keys and lengths can be changed.
+- **Records the desktop too.** Click "Waiting for a game" and choose a screen. A game takes over
+  when it starts. Off until you turn it on.
 - **Listens, if you want.** Say the name and "clip that". It uses the speech recognition of
   Windows, and nothing you say leaves the PC.
 - **Clips by itself.** Counter-Strike 2 reports kills through Valve's Game State Integration.
