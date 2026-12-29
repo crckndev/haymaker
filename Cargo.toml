@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "tools/*", "xtask"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+gpu = { path = "crates/gpu" }
+capture = { path = "crates/capture" }
+encode = { path = "crates/encode" }
+windows = "=0.101.0"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+trim-paths = "object"
+
+# Fast rebuilds while working. Measurements use the real release profile.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

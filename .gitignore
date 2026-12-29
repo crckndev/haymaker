@@ -1,0 +1,15 @@
+/target
+/dist
+/out
+*.log
+*.dmp
+*.pdb
+*.trim-paths.json
+*.h264
+*.hevc
+*.mp4
+*.seg
+*.rec
+*.replay
+/settings.toml
+.env*
