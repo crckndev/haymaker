@@ -76,6 +76,8 @@ struct Replays {
     read: HashSet<PathBuf>,
     /// How large files were at the last look.
     sizes: HashMap<PathBuf, u64>,
+    /// Files that could not be read, and how large they were. They may not have been finished.
+    failed: HashMap<PathBuf, u64>,
     reading: bool,
     looked: Instant,
     /// There were replays not long ago, so there will be some again.
@@ -126,7 +128,7 @@ impl Auto {
             return;
         };
         describe(&current.info, info);
-        if info.detail.is_none() {
+        if info.detail.is_none() && info.kind != Kind::Whole {
             info.detail = current.info.round.map(|n| format!("round {n}"));
         }
     }
@@ -212,6 +214,7 @@ impl Desk {
             since: now - Duration::from_secs(5),
             read: HashSet::new(),
             sizes: HashMap::new(),
+            failed: HashMap::new(),
             reading: false,
             looked: Instant::now(),
             expected,
@@ -259,7 +262,12 @@ impl Desk {
             Heard::Replay(file, replay) => {
                 if let Some(replays) = &mut self.auto.replays {
                     replays.reading = false;
-                    replays.read.insert(file);
+                    if replay.is_some() {
+                        replays.read.insert(file);
+                    } else {
+                        let size = replays.sizes.get(&file).copied().unwrap_or(0);
+                        replays.failed.insert(file, size);
+                    }
                 }
                 if let Some(replay) = replay {
                     self.hear_replay(&replay);
@@ -604,7 +612,10 @@ impl Desk {
         let finished = found.iter().map(|f| &f.0).find(|file| {
             let size = std::fs::metadata(file).map_or(0, |m| m.len());
             let before = replays.sizes.insert((*file).clone(), size);
-            before == Some(size) && size > 0 && is_closed(file)
+            before == Some(size)
+                && size > 0
+                && replays.failed.get(*file) != Some(&size)
+                && is_closed(file)
         });
         if let Some(file) = finished.filter(|_| !replays.reading) {
             replays.reading = true;
