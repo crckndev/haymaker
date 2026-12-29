@@ -1,8 +1,8 @@
 //! For now this only proves that recorded video can play inside the interface.
 
 use gpui::{
-    App, Bounds, Context, ImageSource, ObjectFit, RenderImage, Window, WindowBounds, WindowOptions, div, img,
-    point, prelude::*, px, rgb, size,
+    App, Bounds, Context, ImageSource, ObjectFit, RenderImage, Window, WindowBounds, WindowOptions,
+    div, img, point, prelude::*, px, rgb, size,
 };
 use gpui_renderer_d3d11::{adapter_luid, set_external_image};
 use media::{PictureChain, VideoReader};
@@ -23,10 +23,17 @@ impl Render for Player {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         window.request_animation_frame();
         self.drawn += 1;
-        if self.report_after.is_some_and(|limit| self.started.elapsed() > limit) {
+        if self
+            .report_after
+            .is_some_and(|limit| self.started.elapsed() > limit)
+        {
             let seconds = self.started.elapsed().as_secs_f64();
             let shown = self.shown.load(Ordering::Relaxed) as f64;
-            println!("video {:.1} fps, window {:.1} fps", shown / seconds, self.drawn as f64 / seconds);
+            println!(
+                "video {:.1} fps, window {:.1} fps",
+                shown / seconds,
+                self.drawn as f64 / seconds
+            );
             self.report_after = None;
             cx.quit();
         }
@@ -57,15 +64,26 @@ fn main() {
         println!("app VIDEO [SECONDS]");
         return;
     };
-    let report_after = args.next().and_then(|s| s.to_str()?.parse().ok()).map(Duration::from_secs_f64);
+    let report_after = args
+        .next()
+        .and_then(|s| s.to_str()?.parse().ok())
+        .map(Duration::from_secs_f64);
     gpui_platform::application().run(move |cx: &mut App| {
         // Tests stay out of the way: on the second monitor if there is one, without focus.
         let main = cx.primary_display().map(|d| d.id());
         let other = cx.displays().into_iter().find(|d| Some(d.id()) != main);
-        let area = other.map(|d| d.bounds()).unwrap_or_else(|| Bounds::centered(None, size(px(900.), px(560.)), cx));
-        let bounds = Bounds::new(area.origin + point(px(60.), px(60.)), size(px(900.), px(560.)));
-        let options =
-            WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), focus: false, ..Default::default() };
+        let area = other
+            .map(|d| d.bounds())
+            .unwrap_or_else(|| Bounds::centered(None, size(px(900.), px(560.)), cx));
+        let bounds = Bounds::new(
+            area.origin + point(px(60.), px(60.)),
+            size(px(900.), px(560.)),
+        );
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            ..Default::default()
+        };
         let opened = cx.open_window(options, move |_, cx| {
             // One dark pixel stands in until the first video picture arrives.
             let dark = image::RgbaImage::from_pixel(1, 1, image::Rgba([0x2a, 0x2a, 0x2a, 0xff]));
@@ -79,7 +97,13 @@ fn main() {
                     }
                 }
             });
-            cx.new(|_| Player { picture, shown, drawn: 0, started: Instant::now(), report_after })
+            cx.new(|_| Player {
+                picture,
+                shown,
+                drawn: 0,
+                started: Instant::now(),
+                report_after,
+            })
         });
         if let Err(error) = opened {
             eprintln!("error: {error}");
@@ -89,13 +113,17 @@ fn main() {
 }
 
 /// Decodes the file over and over, and hands each picture to the window when it is due.
-fn play(file: &std::path::Path, image: gpui::ImageId, shown: &AtomicU64) -> Result<(), Box<dyn std::error::Error>> {
+fn play(
+    file: &std::path::Path,
+    image: gpui::ImageId,
+    shown: &AtomicU64,
+) -> Result<(), Box<dyn std::error::Error>> {
     let gpu = gpu::Gpu::for_luid(adapter_luid().ok_or("no graphics device")?)?;
     loop {
         let mut reader = VideoReader::open(&gpu, file)?;
         let mut chain = PictureChain::new(&gpu, (reader.width, reader.height), (1152, 648))?;
         let start = Instant::now();
-        while let Some(decoded) = reader.next()? {
+        while let Some(decoded) = reader.read()? {
             let picture = chain.show(&decoded)?;
             let due = start + Duration::from_nanos(decoded.time.max(0) as u64 * 100);
             std::thread::sleep(due.saturating_duration_since(Instant::now()));

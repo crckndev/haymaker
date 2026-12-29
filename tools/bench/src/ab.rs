@@ -2,7 +2,7 @@
 
 use crate::Result;
 use crate::args::Args;
-use crate::usage::{GpuEngines, Memory, Process};
+use crate::usage::{GpuEngines, Memory, Process, SystemLoad};
 use capture::clock_now;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -24,6 +24,34 @@ struct Load {
     memory: Memory,
     engines: Vec<(String, f64)>,
     desktop_3d: f64,
+}
+
+/// The complete comparison: capture methods first, then conversions, then presets.
+pub fn full(args: &mut Args) -> Result<()> {
+    let runs = [
+        "queue:2/pixel/4",
+        "queue:3/pixel/4",
+        "gap:14.6/pixel/4",
+        "monitor:2/pixel/4",
+        "screen/pixel/4",
+        "queue:2/compute/4",
+        "queue:2/video/4",
+        "queue:2/pixel/1",
+    ];
+    let busy = SystemLoad::new();
+    std::thread::sleep(Duration::from_secs(2));
+    let busy = busy.percent();
+    println!("the rest of the PC is {busy:.0}% busy");
+    if busy > 15.0 && !args.flag("--anyway") {
+        return Err(
+            "too much else is running for a fair result (--anyway to run regardless)".into(),
+        );
+    }
+    for run in runs {
+        args.add(&["--run", run]);
+    }
+    args.add(&["--main-screen", "--pairs", "8", "--block", "3.5"]);
+    self::run(args)
 }
 
 pub fn run(args: &mut Args) -> Result<()> {

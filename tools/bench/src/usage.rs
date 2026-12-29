@@ -76,7 +76,7 @@ impl SystemLoad {
     }
 
     /// Percent busy since this was created.
-    pub fn elsewhere(&self) -> f64 {
+    pub fn percent(&self) -> f64 {
         let now = Self::new();
         let (idle, total) = (now.0 - self.0, (now.1 - self.1).max(1));
         100.0 - idle as f64 / total as f64 * 100.0

@@ -13,6 +13,10 @@ impl Args {
         }
     }
 
+    pub fn add(&mut self, more: &[&str]) {
+        self.rest.extend(more.iter().map(|&s| s.to_owned()));
+    }
+
     pub fn command(&mut self) -> Option<String> {
         (!self.rest.is_empty()).then(|| self.rest.remove(0))
     }

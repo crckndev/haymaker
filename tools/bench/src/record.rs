@@ -38,6 +38,8 @@ pub struct Options {
     fps: u32,
     out: Option<String>,
     trim: bool,
+    /// Measure the conversion on the GPU. Costs a little processor time itself.
+    gpu_time: bool,
 }
 
 pub fn parse_capture(text: &str) -> Result<Capture> {
@@ -76,6 +78,7 @@ pub fn command(args: &mut Args) -> Result<()> {
         fps: args.value("--fps", 60)?,
         out: args.text("--out"),
         trim: !args.flag("--no-trim"),
+        gpu_time: args.flag("--gpu-time"),
     };
     if args.flag("--profile") {
         return profile(options);
@@ -117,7 +120,7 @@ fn profile(options: Options) -> Result<()> {
     let cpu = (process.cpu_time()? - cpu) as f64 / 10_000.0 / seconds;
     println!(
         "total {cpu:.1} ms of processor time per second, whole PC {:.0}% busy",
-        busy_before.elsewhere()
+        busy_before.percent()
     );
     // The cycle counter runs at a fixed rate, so its share of the total gives milliseconds.
     let mut busy: Vec<_> = after
@@ -270,21 +273,22 @@ fn record(options: &Options, stop: &AtomicBool) -> Result<String> {
             continue;
         };
         steps.mark("find picture");
-        timer.begin()?;
-        steps.mark("gpu timer");
+        if options.gpu_time {
+            timer.begin()?;
+        }
         converter.convert(&frame.texture, (width, height), encoder.picture(index))?;
+        if options.gpu_time {
+            timer.end();
+        }
         steps.mark("convert");
-        timer.end();
-        steps.mark("gpu timer");
-        unsafe { gpu.context.Flush() };
-        steps.mark("flush");
         times.push(frame.time);
-        source.release();
-        steps.mark("give frame back");
+        // Handing the picture to the encoder also sends the conversion to the GPU, so the
+        // frame can go back right after without a separate flush.
         encoder.submit(index, tick.index)?;
         steps.mark("encode call");
+        source.release();
+        steps.mark("give frame back");
         timer.collect();
-        steps.mark("gpu timer");
     }
     stage("after recording");
     if std::env::var_os("BENCH_STAGES").is_some() {

@@ -57,6 +57,12 @@ impl Gpu {
         Err(Error::Unsupported("this GPU is gone"))
     }
 
+    /// Windows' own software renderer, for PCs without a usable GPU and for tests.
+    pub fn software() -> Result<Self> {
+        let factory: IDXGIFactory4 = unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))? };
+        Self::for_adapter(&unsafe { factory.EnumWarpAdapter()? })
+    }
+
     pub fn for_adapter(adapter: &IDXGIAdapter1) -> Result<Self> {
         let desc = unsafe { adapter.GetDesc1()? };
         let end = desc
@@ -69,22 +75,24 @@ impl Gpu {
             vendor_id: desc.VendorId,
             luid: (desc.AdapterLuid.HighPart, desc.AdapterLuid.LowPart),
         };
+        let base = D3D11_CREATE_DEVICE_BGRA_SUPPORT
+            | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
         let (mut device, mut context) = (None, None);
-        unsafe {
+        let mut create = |flags| unsafe {
             D3D11CreateDevice(
                 adapter,
                 D3D_DRIVER_TYPE_UNKNOWN,
                 HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT
-                    | D3D11_CREATE_DEVICE_VIDEO_SUPPORT
-                    | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
+                flags,
                 Some(&[D3D_FEATURE_LEVEL_11_0]),
                 D3D11_SDK_VERSION,
                 Some(&mut device),
                 None,
                 Some(&mut context),
-            )?;
-        }
+            )
+        };
+        // Some drivers refuse a device outright when asked for video support they lack.
+        create(base | D3D11_CREATE_DEVICE_VIDEO_SUPPORT).or_else(|_| create(base))?;
         let device: ID3D11Device = device.ok_or(Error::Unsupported("no Direct3D 11 device"))?;
         let context: ID3D11DeviceContext =
             context.ok_or(Error::Unsupported("no Direct3D context"))?;

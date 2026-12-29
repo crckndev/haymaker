@@ -60,7 +60,7 @@ impl VideoReader {
     }
 
     /// The next picture, or `None` at the end of the file.
-    pub fn next(&mut self) -> Result<Option<Decoded>> {
+    pub fn read(&mut self) -> Result<Option<Decoded>> {
         loop {
             let (mut flags, mut time, mut sample) = (0, 0, None);
             unsafe {
