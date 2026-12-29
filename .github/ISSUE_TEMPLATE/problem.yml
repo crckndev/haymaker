@@ -1,0 +1,43 @@
+name: Problem
+description: Something does not work the way it should
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: If it depends on certain steps, list them.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings, About
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card and driver
+      placeholder: Radeon RX 7600, driver 26.5.1
+    validations:
+      required: true
+  - type: input
+    id: encoder
+    attributes:
+      label: Encoder
+      description: Settings, Performance, while a game is running
+  - type: input
+    id: game
+    attributes:
+      label: Game, and whether it runs in a window, borderless or in full screen
+  - type: markdown
+    attributes:
+      value: Please leave out names, faces and voices of other people.

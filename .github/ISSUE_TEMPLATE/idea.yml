@@ -1,0 +1,9 @@
+name: Idea
+description: Something that is missing
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to do, and what is in the way today?
+    validations:
+      required: true
