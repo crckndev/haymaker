@@ -977,6 +977,7 @@ impl Effect {
     pub fn new(kind: EffectKind) -> Self {
         let color = match kind {
             EffectKind::ChromaKey => Color::rgba(0, 255, 0, 255),
+            EffectKind::OneColor => Color::hex(0xe0_9a_4a),
             EffectKind::Flash => Color::WHITE,
             _ => Color::BLACK,
         };

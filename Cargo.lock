@@ -1012,9 +1012,13 @@ dependencies = [
  "gpu",
  "icons",
  "image",
+ "media",
+ "mp4",
  "serde",
  "serde_json",
  "windows 0.101.0",
+ "windows-core 0.101.0",
+ "windows-numerics 0.101.0",
 ]
 
 [[package]]
@@ -2783,6 +2787,10 @@ dependencies = [
  "num-traits",
  "pxfm",
 ]
+
+[[package]]
+name = "mp4"
+version = "0.0.0"
 
 [[package]]
 name = "multiversion"

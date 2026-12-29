@@ -12,10 +12,14 @@ workspace = true
 [dependencies]
 gpu.workspace = true
 icons.workspace = true
-image = { workspace = true, features = ["gif", "webp"] }
+image.workspace = true
+media.workspace = true
+mp4.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 windows.workspace = true
+windows-core = "0.101"
+windows-numerics = "0.101"
 
 [build-dependencies]
 windows.workspace = true
