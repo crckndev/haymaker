@@ -5,6 +5,8 @@ A game clip recorder for Windows that stays out of the game's way. Written in Ru
 It keeps the last minutes of your game. Press a key, and they become a clip. In some games it
 makes clips by itself: kills, aces, wins.
 
+![The home page, with the latest match and the newest clips](docs/pictures/home.webp)
+
 There is no release yet. It has been tried on one PC with an NVIDIA graphics card and Windows 11.
 Everything for other hardware is written, but not proven.
 
@@ -24,6 +26,14 @@ Everything for other hardware is written, but not proven.
   vertical video, and montages that cut to the beat of a song.
 - **Copies without loss.** Clips that were only cut are not encoded again.
 - **Panel over the game.** Alt+F9 shows the latest clips without leaving the game.
+
+![The editor, with a title over a montage of eleven clips](docs/pictures/editor.webp)
+
+| A clip | The library |
+|---|---|
+| ![A clip in the player, with a mark for every kill](docs/pictures/player.webp) | ![Clips grouped by match](docs/pictures/library.webp) |
+
+The clips in these pictures are drawn for them. They are not from a real match.
 
 ## How it stays light
 
