@@ -7,7 +7,7 @@ use gpu::{Gpu, Nv12Texture, Result};
 use nvenc::Nvenc;
 use system::System;
 
-pub use nvenc::PICTURES;
+pub use nvenc::pictures;
 
 /// One encoded picture.
 pub struct Packet<'a> {

@@ -53,7 +53,10 @@ pub fn place(cx: &App) -> (isize, WindowOptions) {
         let screen = display.bounds();
         let width = px(WIDTH + 2. * MARGIN);
         let left = screen.origin.x + screen.size.width - width;
-        Bounds::new(point(left, screen.origin.y), size(width, screen.size.height))
+        Bounds::new(
+            point(left, screen.origin.y),
+            size(width, screen.size.height),
+        )
     });
     let options = WindowOptions {
         window_bounds: bounds.map(WindowBounds::Windowed),
@@ -320,15 +323,17 @@ impl Panel {
         div()
             .mt(px(16.))
             .child(save)
-            .child(div().mt(px(8.)).child(
-                Segments::new(
-                    "length",
-                    LENGTHS.map(|seconds| (format::seconds(seconds), None)),
-                    current.unwrap_or(usize::MAX),
-                    |index, _, cx| set_prefs(cx, |s| s.recording.clip = LENGTHS[index]),
-                )
-                .wide(),
-            ))
+            .child(
+                div().mt(px(8.)).child(
+                    Segments::new(
+                        "length",
+                        LENGTHS.map(|seconds| (format::seconds(seconds), None)),
+                        current.unwrap_or(usize::MAX),
+                        |index, _, cx| set_prefs(cx, |s| s.recording.clip = LENGTHS[index]),
+                    )
+                    .wide(),
+                ),
+            )
             .child(tiles)
     }
 
@@ -398,7 +403,10 @@ impl Render for Panel {
             div()
                 .text_size(px(12.))
                 .text_color(theme::text_muted())
-                .child(format!("{} on the way", format::count(own as usize, "clip")))
+                .child(format!(
+                    "{} on the way",
+                    format::count(own as usize, "clip")
+                ))
         });
         let open = |place: &'static str| {
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -484,6 +492,10 @@ impl Panel {
     pub fn describe(&self, cx: &App) -> String {
         let clips = store(cx).read(cx).clips().count();
         let status = recorder::status(cx);
-        format!("panel, {clips} clips, {}, {}", status.text(), status.about())
+        format!(
+            "panel, {clips} clips, {}, {}",
+            status.text(),
+            status.about()
+        )
     }
 }

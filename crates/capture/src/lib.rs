@@ -27,4 +27,9 @@ pub trait Source {
 
     /// Gives the image back once the GPU commands that read it are queued.
     fn release(&mut self);
+
+    /// Whether other windows in front of the game are in the image, too.
+    fn sees_everything(&self) -> bool {
+        false
+    }
 }

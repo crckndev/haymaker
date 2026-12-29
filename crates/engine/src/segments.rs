@@ -3,16 +3,18 @@
 //! Every file starts with a picture that needs no other, so any of them can be cut and played on
 //! its own, also after a crash. Each holds pictures and sound the way they arrived.
 
+use crate::record::lock;
 use gpu::{Error, Result};
 use link::TrackKind;
 use serde::{Deserialize, Serialize};
 use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use windows::Win32::Storage::FileSystem::FILE_FLAG_NO_BUFFERING;
 
@@ -97,8 +99,72 @@ enum Job {
     Write(Block),
     Close,
     Delete(PathBuf),
+    /// Moves a file from memory to the drive.
+    Save(PathBuf),
     /// Answers once everything before it is on the drive.
     Sync(SyncSender<()>),
+}
+
+/// Opens a file that is written past Windows' own cache, if the drive can do that.
+fn create(path: &Path) -> Option<File> {
+    let mut options = File::options();
+    options.write(true).create(true).truncate(true);
+    options
+        .clone()
+        .custom_flags(FILE_FLAG_NO_BUFFERING.0)
+        .open(path)
+        .or_else(|_| options.open(path))
+        .ok()
+}
+
+/// Files that are complete on the drive, for those that only go there when they are needed.
+type Saved = Arc<Mutex<HashSet<PathBuf>>>;
+
+/// Keeps files in memory, on a thread of its own, and moves them to the drive when asked.
+fn keep_all(jobs: Receiver<Job>, empty: SyncSender<Block>, folder: &Path, saved: &Saved) {
+    let mut held: HashMap<PathBuf, Vec<Block>> = HashMap::new();
+    let mut open = PathBuf::new();
+    let give_back = |blocks: Vec<Block>| {
+        for mut block in blocks {
+            block.used = 0;
+            let _ = empty.try_send(block);
+        }
+    };
+    for job in jobs {
+        match job {
+            Job::Open(path) => {
+                held.insert(path.clone(), Vec::new());
+                open = path;
+            }
+            Job::Write(block) => {
+                if let Some(blocks) = held.get_mut(&open) {
+                    blocks.push(block);
+                }
+            }
+            Job::Close => {}
+            Job::Delete(path) => {
+                held.remove(&path).map(give_back);
+                if lock(saved).remove(&path) {
+                    drop(std::fs::remove_file(path));
+                }
+            }
+            Job::Save(path) => {
+                let Some(mut blocks) = held.remove(&path) else {
+                    continue;
+                };
+                let written = create(&path).is_some_and(|mut file| {
+                    blocks.iter_mut().all(|b| file.write_all(b.pages()).is_ok())
+                });
+                give_back(blocks);
+                // Also when it did not work: waiting longer would not help.
+                let _ = written;
+                lock(saved).insert(path);
+            }
+            Job::Sync(answer) => drop(answer.send(())),
+        }
+    }
+    let _ = std::fs::remove_dir(folder);
+    let _ = folder.parent().map(std::fs::remove_dir);
 }
 
 /// Writes blocks on a thread of its own, so a drive that has to wake up holds up nothing else.
@@ -106,16 +172,7 @@ fn write_all(jobs: Receiver<Job>, empty: SyncSender<Block>, folder: &Path) {
     let mut file: Option<File> = None;
     for job in jobs {
         match job {
-            Job::Open(path) => {
-                let mut options = File::options();
-                options.write(true).create(true).truncate(true);
-                file = options
-                    .clone()
-                    .custom_flags(FILE_FLAG_NO_BUFFERING.0)
-                    .open(&path)
-                    .or_else(|_| options.open(&path))
-                    .ok();
-            }
+            Job::Open(path) => file = create(&path),
             Job::Write(mut block) => {
                 if let Some(open) = &mut file
                     && open.write_all(block.pages()).is_err()
@@ -128,6 +185,7 @@ fn write_all(jobs: Receiver<Job>, empty: SyncSender<Block>, folder: &Path) {
             }
             Job::Close => file = None,
             Job::Delete(path) => drop(std::fs::remove_file(path)),
+            Job::Save(_) => {}
             Job::Sync(answer) => drop(answer.send(())),
         }
     }
@@ -168,21 +226,36 @@ pub struct Store {
     cut_soon: bool,
     /// The drive did not keep up. Nothing is taken until the next picture that stands alone.
     skipping: bool,
+    /// Files stay in memory until someone needs them. What is on the drive, and what was asked
+    /// to go there.
+    saved: Option<Saved>,
+    asked: HashSet<PathBuf>,
     pub lost: u64,
     pub newest: u64,
 }
 
 impl Store {
-    pub fn new(folder: PathBuf, info: StreamInfo, kept_seconds: u32) -> Result<Self> {
+    /// With `in_memory`, the drive is left alone until something is saved.
+    pub fn new(
+        folder: PathBuf,
+        info: StreamInfo,
+        kept_seconds: u32,
+        in_memory: bool,
+    ) -> Result<Self> {
         std::fs::create_dir_all(&folder)
             .map_err(|_| Error::Unsupported("the folder for the last minutes"))?;
         let (jobs, work) = sync_channel(WAITING * 4);
         let (give, empty) = sync_channel(WAITING);
         let place = folder.clone();
+        let saved: Option<Saved> = in_memory.then(Arc::default);
+        let own = saved.clone();
         let writer = std::thread::Builder::new()
             .name("drive".into())
             .stack_size(96 * 1024)
-            .spawn(move || write_all(work, give, &place))
+            .spawn(move || match own {
+                Some(saved) => keep_all(work, give, &place, &saved),
+                None => write_all(work, give, &place),
+            })
             .map_err(|_| Error::Unsupported("another thread"))?;
         Ok(Self {
             folder,
@@ -199,6 +272,8 @@ impl Store {
             next_pin: 0,
             cut_soon: false,
             skipping: true,
+            saved,
+            asked: HashSet::new(),
             lost: 0,
             newest: 0,
         })
@@ -284,8 +359,30 @@ impl Store {
         }
         if let Some(open) = self.open.take() {
             self.job(Job::Close);
+            // Without an end, a recording would fill the memory.
+            if self
+                .pins
+                .iter()
+                .any(|pin| pin.2 == u64::MAX && open.to > pin.1)
+            {
+                self.save(&open.path);
+            }
             self.segments.push_back(open);
         }
+    }
+
+    /// Has a file moved from memory to the drive. `true` once it is there.
+    fn save(&mut self, path: &Path) -> bool {
+        let Some(saved) = &self.saved else {
+            return true;
+        };
+        if lock(saved).contains(path) {
+            return true;
+        }
+        if !self.asked.contains(path) && self.job(Job::Save(path.to_owned())) {
+            self.asked.insert(path.to_owned());
+        }
+        false
     }
 
     fn start_file(&mut self, frame: u64) {
@@ -324,6 +421,7 @@ impl Store {
         let (keep, gone): (VecDeque<_>, VecDeque<_>) = self.segments.drain(..).partition(needed);
         self.segments = keep;
         for segment in gone {
+            self.asked.remove(&segment.path);
             self.job(Job::Delete(segment.path));
         }
     }
@@ -381,7 +479,10 @@ impl Store {
             return None;
         }
         let inside = self.segments.iter().filter(|s| s.from < to && s.to > from);
-        Some(inside.map(|s| s.path.clone()).collect())
+        let files: Vec<PathBuf> = inside.map(|s| s.path.clone()).collect();
+        // All of them are asked for before anyone waits.
+        let there = files.iter().filter(|file| self.save(file)).count();
+        (there == files.len()).then_some(files)
     }
 
     /// Finishes the last file and waits until everything is on the drive.
@@ -501,6 +602,10 @@ mod tests {
     use super::*;
 
     fn store(name: &str, kept: u32) -> Store {
+        store_in(name, kept, false)
+    }
+
+    fn store_in(name: &str, kept: u32, in_memory: bool) -> Store {
         let folder = std::env::temp_dir().join(format!("segments-{name}-{}", std::process::id()));
         let info = StreamInfo {
             width: 64,
@@ -509,7 +614,7 @@ mod tests {
             tracks: vec![TrackDesc::default()],
             ..Default::default()
         };
-        Store::new(folder, info, kept).unwrap()
+        Store::new(folder, info, kept, in_memory).unwrap()
     }
 
     /// Pictures of a hundred kilobytes, one that stands alone every second, and some sound.
@@ -530,6 +635,50 @@ mod tests {
                 done.recv().unwrap();
             }
         }
+    }
+
+    fn wait(store: &Store) {
+        let (answer, done) = sync_channel(1);
+        store
+            .jobs
+            .as_ref()
+            .unwrap()
+            .send(Job::Sync(answer))
+            .unwrap();
+        done.recv().unwrap();
+    }
+
+    #[test]
+    fn leaves_the_drive_alone_until_something_is_saved() {
+        let mut store = store_in("memory", 60, true);
+        let on_drive = |store: &Store| std::fs::read_dir(&store.folder).unwrap().count();
+        feed(&mut store, 0..205);
+        assert_eq!(on_drive(&store), 0);
+        assert!(store.files(150, 200).is_none());
+        feed(&mut store, 205..211);
+        // The first time, it only starts.
+        assert!(store.files(150, 200).is_none());
+        wait(&store);
+        let files = store.files(150, 200).unwrap();
+        assert_eq!((files.len(), on_drive(&store)), (2, 2));
+        let mut reader = Reader::open(&files[0]).unwrap();
+        let mut pictures = 0;
+        while let Some(record) = reader.next() {
+            pictures += u32::from(matches!(record, Record::Video { .. }));
+        }
+        assert!(pictures >= 50, "{pictures}");
+        // A recording without an end goes to the drive piece by piece.
+        let pin = store.pin(200, u64::MAX);
+        feed(&mut store, 211..500);
+        wait(&store);
+        assert!(on_drive(&store) >= 3);
+        store.unpin(pin);
+        feed(&mut store, 500..1200);
+        wait(&store);
+        assert_eq!(on_drive(&store), 0, "nothing stays behind");
+        let folder = store.folder.clone();
+        drop(store);
+        assert!(!folder.exists());
     }
 
     #[test]

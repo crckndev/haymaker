@@ -4,7 +4,7 @@
 
 use crate::model::*;
 use crate::sound::Mixer;
-use encode::{Encoder, Kind, PICTURES, Packet, Settings};
+use encode::{Encoder, Kind, Packet, Settings};
 use gpu::{Converter, Error, Gpu, Method, Result};
 use media::{Aac, RATE, VideoReader};
 use mp4::{Media, Source, TrackInfo, Writer};
@@ -252,7 +252,7 @@ fn encode_start(gpu: &Gpu, file: &Path, start: i64, count: usize, fps: u32) -> R
     let mut problem = Error::Unsupported("a video encoder on this PC");
     let mut encoder: Option<Box<dyn Encoder>> = None;
     for kind in encode::order(true, Kind::Nvidia) {
-        let pictures = (0..PICTURES)
+        let pictures = (0..encode::pictures(120))
             .map(|_| converter.create_output(size.0, size.1))
             .collect::<Result<_>>()?;
         let sink = {

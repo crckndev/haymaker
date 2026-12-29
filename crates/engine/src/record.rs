@@ -1,9 +1,9 @@
 //! Records one game: a thread for pictures and one for sound.
 
 use crate::segments::{Store, StreamInfo, TrackDesc};
-use detect::loud::Meter;
 use capture::{Limit, ScreenCapture, Source, Ticker, WindowCapture, clock_now};
-use encode::{Encoder, PICTURES, Packet};
+use detect::loud::Meter;
+use encode::{Encoder, Packet};
 use gpu::{Converter, Error, Gpu, Method, Result};
 use link::TrackKind;
 use settings::Encoder as Choice;
@@ -20,7 +20,9 @@ use windows::Win32::System::Threading::{
     AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, GetCurrentProcess,
 };
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
-use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindow};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindow,
+};
 use windows::core::PCWSTR;
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -45,6 +47,7 @@ pub struct Options {
     /// Where the last minutes go, and how many seconds of them are kept.
     pub folder: PathBuf,
     pub kept: u32,
+    pub in_memory: bool,
     pub loud: Option<Loud>,
 }
 
@@ -269,9 +272,9 @@ fn record(
             capture.show_cursor(options.cursor);
             Box::new(capture)
         }
-        // Older versions draw a frame around the game, so there the whole screen is recorded,
-        // and only while the game is in front.
-        _ => Box::new(ScreenCapture::new(&gpu, monitor)?),
+        // Older versions draw a frame around the game, so there the screen is recorded, but
+        // only the part with the game, and only while it is in front.
+        _ => Box::new(ScreenCapture::new(&gpu, monitor, window)?),
     };
     let started = Instant::now();
     let first = loop {
@@ -291,7 +294,7 @@ fn record(
     let (width, height) = output_size(game, options.height);
     let mut converter = Converter::new(&gpu, Method::Pixel, game, (width, height))?;
     let fresh = || {
-        (0..PICTURES)
+        (0..encode::pictures(options.fps))
             .map(|_| converter.create_output(width, height))
             .collect::<Result<Vec<_>>>()
     };
@@ -313,7 +316,12 @@ fn record(
     let place = options
         .folder
         .join(format!("{:03}", shared.round.load(Ordering::Relaxed)));
-    let store = Arc::new(Mutex::new(Store::new(place, info, options.kept)?));
+    let store = Arc::new(Mutex::new(Store::new(
+        place,
+        info,
+        options.kept,
+        options.in_memory,
+    )?));
     let mut encoder: Option<Box<dyn Encoder>> = None;
     let mut problem = Error::Unsupported("a video encoder on this PC");
     for choice in encode::order(options.encoder == Choice::Auto, kind(options.encoder)) {
@@ -369,7 +377,10 @@ fn record(
         shared
             .dropped
             .store(missed_all + encoder.skipped(), Ordering::Relaxed);
-        let Some(frame) = source.next()? else {
+        // On the screen, there could be anything in front of the game.
+        let hidden = source.sees_everything() && !is_in_front(window);
+        let next = if hidden { None } else { source.next()? };
+        let Some(frame) = next else {
             encoder.repeat(tick.index)?;
             // Without a new picture for long, the game is hidden or gone.
             if last_new.elapsed() > Duration::from_secs(2) && tick.index % 30 == 0 {
@@ -419,6 +430,17 @@ fn record(
         encoder.submit(index, tick.index)?;
         source.release();
     }
+}
+
+/// Whether the user is in this window, or in another one of the same program.
+fn is_in_front(window: HWND) -> bool {
+    let process = |window: HWND| {
+        let mut process = 0;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+        process
+    };
+    let front = unsafe { GetForegroundWindow() };
+    front == window || process(front) == process(window)
 }
 
 /// How long ago pictures were shown when they are taken. Sound is placed by this.

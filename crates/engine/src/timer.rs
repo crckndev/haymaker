@@ -59,7 +59,9 @@ fn timer_in(engine: &OcrEngine, picture: &image::RgbaImage) -> Option<u32> {
     for (y, line) in gray.chunks_exact_mut(wide as usize).enumerate() {
         for (x, value) in line.iter_mut().enumerate() {
             let at = |v: usize| (v as f32 / scale) as u32;
-            let p = picture.get_pixel(left + at(x).min(w - 1), at(y).min(h - 1)).0;
+            let p = picture
+                .get_pixel(left + at(x).min(w - 1), at(y).min(h - 1))
+                .0;
             // The darkest color counts, so only what is white is bright.
             *value = p[0].min(p[1]).min(p[2]);
         }
@@ -100,7 +102,10 @@ fn timer_of(text: &str) -> Option<u32> {
         })
         .collect();
     // The two halves are sometimes read as words of their own.
-    while let Some(at) = letters.windows(2).position(|w| w == [' ', ':'] || w == [':', ' ']) {
+    while let Some(at) = letters
+        .windows(2)
+        .position(|w| w == [' ', ':'] || w == [':', ' '])
+    {
         letters.remove(if letters[at] == ' ' { at } else { at + 1 });
     }
     let digit = |at: usize| letters.get(at).and_then(|c| c.to_digit(10));

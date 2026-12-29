@@ -17,7 +17,7 @@ use crate::{Arguments, usage};
 use auto::{Auto, Heard, reach};
 use capture::clock_now;
 use link::{ClipInfo, Event, Kind, MarkInfo, Request, Server, State, Status};
-use settings::{ClipSound, Settings};
+use settings::{ClipSound, KeepIn, Settings};
 use std::cell::RefCell;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -523,12 +523,17 @@ impl Desk {
             cursor: recording.cursor,
             sound: self.settings.sound.clone(),
             // A new folder every time, because the one before may still be needed.
-            folder: buffer.join(format!("{}-{}", playing.origin.id, clock_now() / 10_000_000)),
+            folder: buffer.join(format!(
+                "{}-{}",
+                playing.origin.id,
+                clock_now() / 10_000_000
+            )),
             kept: if recording.replay {
                 recording.kept.max(recording.long_clip + 10)
             } else {
                 20
             },
+            in_memory: recording.keep_in == KeepIn::Memory,
             loud,
         };
         let session = Session::start(options);
@@ -732,7 +737,11 @@ impl Desk {
             let files = lock(&store);
             (files.info.start, u64::from(files.info.fps.max(1)))
         };
-        let reach = if timer.is_empty() { 0 } else { reach(fps as u32) };
+        let reach = if timer.is_empty() {
+            0
+        } else {
+            reach(fps as u32)
+        };
         let (needed, pin) = {
             let mut files = lock(&store);
             // Whoever knows the times knows them because it is over.
@@ -1158,9 +1167,11 @@ impl Desk {
         let (a, b) = (&old.recording, &self.settings.recording);
         // Lengths of clips do not concern what is being recorded.
         let same = (
-            a.replay, a.quality, a.fps, a.bitrate, a.encoder, a.kept, a.cursor, &a.games,
+            (a.replay, a.kept, a.keep_in),
+            (a.quality, a.fps, a.bitrate, a.encoder, a.cursor, &a.games),
         ) == (
-            b.replay, b.quality, b.fps, b.bitrate, b.encoder, b.kept, b.cursor, &b.games,
+            (b.replay, b.kept, b.keep_in),
+            (b.quality, b.fps, b.bitrate, b.encoder, b.cursor, &b.games),
         ) && old.sound == self.settings.sound
             && old.storage == self.settings.storage
             && old.auto_clips.loud_moments == self.settings.auto_clips.loud_moments

@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 use windows::Win32::Media::Audio::*;
-use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+use windows::Win32::System::Com::{
+    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+};
 
 const RATE: i64 = 48_000;
 /// 72 decibels below the loudest possible sound.
@@ -44,7 +46,10 @@ fn play(told: &AtomicI64) -> Result<()> {
         };
         let flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
         client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 1_000_000, 0, &format, None)?;
-        let (size, render) = (client.GetBufferSize()?, client.GetService::<IAudioRenderClient>()?);
+        let (size, render) = (
+            client.GetBufferSize()?,
+            client.GetService::<IAudioRenderClient>()?,
+        );
         let clock: IAudioClock = client.GetService()?;
         let frequency = clock.GetFrequency()? as i64;
         client.Start()?;
@@ -52,11 +57,18 @@ fn play(told: &AtomicI64) -> Result<()> {
         loop {
             let free = size - client.GetCurrentPadding()?;
             if free > 0 {
-                let data = std::slice::from_raw_parts_mut(render.GetBuffer(free)?.cast::<i16>(), free as usize * 2);
+                let data = std::slice::from_raw_parts_mut(
+                    render.GetBuffer(free)?.cast::<i16>(),
+                    free as usize * 2,
+                );
                 for (n, pair) in data.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                     let at = (written + n as i64) % RATE;
                     let wave = (at as f32 / RATE as f32 * 1000. * std::f32::consts::TAU).sin();
-                    *pair = [if at < LONG { (wave * LOUD).round() as i16 } else { 0 }; 2];
+                    *pair = [if at < LONG {
+                        (wave * LOUD).round() as i16
+                    } else {
+                        0
+                    }; 2];
                 }
                 render.ReleaseBuffer(free, 0)?;
                 written += i64::from(free);
@@ -67,7 +79,10 @@ fn play(told: &AtomicI64) -> Result<()> {
                 let now = place as i64 * RATE / frequency;
                 // The click that plays now, or the next one shortly before it begins.
                 let click = (now + RATE / 5) / RATE * RATE;
-                told.store(time as i64 + (click - now) * 10_000_000 / RATE, Ordering::Relaxed);
+                told.store(
+                    time as i64 + (click - now) * 10_000_000 / RATE,
+                    Ordering::Relaxed,
+                );
             }
             std::thread::sleep(Duration::from_millis(20));
         }

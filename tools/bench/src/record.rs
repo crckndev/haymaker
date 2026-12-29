@@ -4,7 +4,7 @@ use crate::Result;
 use crate::args::Args;
 use crate::usage::{Process, Steps, SystemLoad, thread_times};
 use capture::{Limit, ScreenCapture, Source, Ticker, WindowCapture};
-use encode::nvenc::{Nvenc, PICTURES};
+use encode::nvenc::{Nvenc, pictures as in_flight};
 use encode::{Packet, Settings};
 use gpu::{Converter, Gpu, GpuTimer, Method};
 use std::fs::File;
@@ -195,7 +195,7 @@ fn record(options: &Options, stop: &AtomicBool) -> Result<String> {
     let mut source: Box<dyn Source> = match options.capture {
         Capture::Window(limit) => Box::new(WindowCapture::new(&gpu, window, limit)?),
         Capture::Monitor(limit) => Box::new(WindowCapture::for_monitor(&gpu, monitor, limit)?),
-        Capture::Screen => Box::new(ScreenCapture::new(&gpu, monitor)?),
+        Capture::Screen => Box::new(ScreenCapture::new(&gpu, monitor, Default::default())?),
     };
     let first = loop {
         if let Some(frame) = source.next()? {
@@ -212,7 +212,7 @@ fn record(options: &Options, stop: &AtomicBool) -> Result<String> {
     stage("+ capture");
 
     let mut converter = Converter::new(&gpu, options.method, (width, height), (width, height))?;
-    let pictures = (0..PICTURES)
+    let pictures = (0..in_flight(120))
         .map(|_| converter.create_output(width, height))
         .collect::<gpu::Result<_>>()?;
     stage("+ converter and 6 pictures");

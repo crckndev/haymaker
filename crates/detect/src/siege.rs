@@ -473,7 +473,11 @@ mod tests {
         ] {
             pair(&mut file, key, value);
         }
-        for (id, name, team) in [("11", "Alpha", "1"), ("12", "Beta", "1"), ("21", "Gamma", "0")] {
+        for (id, name, team) in [
+            ("11", "Alpha", "1"),
+            ("12", "Beta", "1"),
+            ("21", "Gamma", "0"),
+        ] {
             pair(&mut file, "playerid", id);
             pair(&mut file, "playername", name);
             pair(&mut file, "team", team);
@@ -569,10 +573,9 @@ mod tests {
                 .map(|u| {
                     let seconds = u["elapsedSeconds"].as_f64().unwrap_or(-1.);
                     let me = u["username"].as_str().unwrap_or_default();
-                    let own = head
-                        .players
-                        .iter()
-                        .any(|p| p.name == me && Some(&p.id) == head.values.get("recordingplayerid"));
+                    let own = head.players.iter().any(|p| {
+                        p.name == me && Some(&p.id) == head.values.get("recordingplayerid")
+                    });
                     (seconds, u["headshot"].as_bool().unwrap_or(false), own)
                 })
                 .collect();

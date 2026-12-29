@@ -32,9 +32,7 @@ mod viewer;
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::prelude::*;
-use gpui::{
-    App, Bounds, TitlebarOptions, WindowBounds, WindowHandle, WindowOptions, px, size,
-};
+use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowHandle, WindowOptions, px, size};
 use link::{Client, Server};
 use panel::Panel;
 use shell::{Open, Shell};
@@ -85,7 +83,10 @@ fn main() {
     let real = !test.is_test();
     #[cfg(not(feature = "testing"))]
     let real = true;
-    let pipe = options.pipe.clone().unwrap_or_else(|| recorder::PIPE.into());
+    let pipe = options
+        .pipe
+        .clone()
+        .unwrap_or_else(|| recorder::PIPE.into());
     let reachable = real || options.pipe.is_some();
     // One large window is enough. A second start only brings it to the front.
     let asked = if reachable && !options.panel {

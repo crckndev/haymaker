@@ -137,14 +137,17 @@ pub fn highlights(happened: &[Happening], rules: &Rules) -> Vec<Highlight> {
     // Kills that are worth it because there are several.
     let together = split(&kills, rules.join);
     let span = |part: &[&Happening]| {
-        part.last().zip(part.first()).map_or(0, |(a, b)| a.time - b.time)
+        part.last()
+            .zip(part.first())
+            .map_or(0, |(a, b)| a.time - b.time)
     };
     let fits = |limit: i64| span(&kills) + rules.before + rules.after <= limit;
     // Kills of one round that belong together although there is a while between them.
     let mut whole = false;
     if rules.rounds && (kills.len() >= rules.kills || best && !kills.is_empty()) {
         let enough = |part: &&[&Happening]| part.len() >= rules.kills;
-        if kills.len() >= 4 && fits(LONGEST) || !together.iter().any(|p| enough(&&p[..])) && fits(LONGEST / 2)
+        if kills.len() >= 4 && fits(LONGEST)
+            || !together.iter().any(|p| enough(&&p[..])) && fits(LONGEST / 2)
         {
             whole = true;
             wanted.extend(&kills);
@@ -224,7 +227,11 @@ fn shorten<'a>(all: &[&'a Happening], longest: i64) -> Vec<Vec<&'a Happening>> {
     let mut parts: Vec<Vec<&Happening>> = Vec::new();
     for h in all {
         match parts.last_mut() {
-            Some(part) if part.first().is_some_and(|f| h.time - f.time <= longest.max(SECOND)) => {
+            Some(part)
+                if part
+                    .first()
+                    .is_some_and(|f| h.time - f.time <= longest.max(SECOND)) =>
+            {
                 part.push(h);
             }
             _ => parts.push(vec![h]),
@@ -274,10 +281,7 @@ fn weapon(part: &[&Happening]) -> Option<String> {
         }
     }
     let most = counts.iter().map(|c| c.1).max()?;
-    counts
-        .iter()
-        .find(|c| c.1 == most)
-        .map(|c| c.0.to_owned())
+    counts.iter().find(|c| c.1 == most).map(|c| c.0.to_owned())
 }
 
 #[cfg(test)]
@@ -386,10 +390,7 @@ mod tests {
         );
         // The best of a round without a kill had the bomb.
         all.mvp = true;
-        assert_eq!(
-            found(&[at(90, What::Mvp)], &all),
-            [(82, 95, "MVP".into())]
-        );
+        assert_eq!(found(&[at(90, What::Mvp)], &all), [(82, 95, "MVP".into())]);
         // With a kill, the kill is what people want to see.
         let round = [kill(100, false, "AWP"), at(140, What::Mvp)];
         assert_eq!(found(&round, &all), [(92, 105, "Kill".into())]);

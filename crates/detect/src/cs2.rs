@@ -113,7 +113,10 @@ pub fn file_beside(program: &Path) -> Option<PathBuf> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
     /// Another match. In some modes there are no rounds.
-    Begins { rounds: bool, deathmatch: bool },
+    Begins {
+        rounds: bool,
+        deathmatch: bool,
+    },
     /// More is known about the match.
     Match(MatchInfo),
     Happened(Happening),
@@ -358,13 +361,13 @@ impl Listener {
             "T" => Some((map.team_t.score, map.team_ct.score)),
             _ => None,
         };
-        let outcome = score.filter(|_| map.phase == "gameover").map(|(own, other)| {
-            match own.cmp(&other) {
+        let outcome = score
+            .filter(|_| map.phase == "gameover")
+            .map(|(own, other)| match own.cmp(&other) {
                 std::cmp::Ordering::Greater => Outcome::Won,
                 std::cmp::Ordering::Less => Outcome::Lost,
                 std::cmp::Ordering::Equal => Outcome::Draw,
-            }
-        });
+            });
         let deathmatch = self.mode == "deathmatch" || self.mode == "gungameprogressive";
         let info = MatchInfo {
             map: Some(map_name(&map.name)),
@@ -610,9 +613,7 @@ fn converse(mut connection: TcpStream, inner: &Inner) -> std::io::Result<()> {
                 quiet = 0;
                 held.extend_from_slice(&part[..count]);
             }
-            Err(error)
-                if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
-            {
+            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
                 quiet += 1;
                 if quiet > 90 || inner.stop.load(Ordering::Relaxed) {
                     return Ok(());

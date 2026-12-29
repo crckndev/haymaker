@@ -153,8 +153,14 @@ fn on_counter(unix: f64) -> i64 {
 
 fn free_space(folder: &Path) -> u64 {
     let mut free = 0;
-    let _ =
-        unsafe { GetDiskFreeSpaceExW(&HSTRING::from(folder.as_os_str()), Some(&mut free), None, None) };
+    let _ = unsafe {
+        GetDiskFreeSpaceExW(
+            &HSTRING::from(folder.as_os_str()),
+            Some(&mut free),
+            None,
+            None,
+        )
+    };
     free
 }
 
@@ -235,9 +241,8 @@ impl Desk {
 
     pub(super) fn wants_loud(&self) -> bool {
         let all = &self.settings.auto_clips;
-        let other = |p: &super::Playing| {
-            !matches!(p.origin.key.as_str(), "cs2" | "siege" | "fortnite")
-        };
+        let other =
+            |p: &super::Playing| !matches!(p.origin.key.as_str(), "cs2" | "siege" | "fortnite");
         all.on && all.loud_moments && self.playing.as_ref().is_some_and(other)
     }
 
@@ -326,7 +331,11 @@ impl Desk {
             return;
         };
         if let Some((store, _)) = self.running()
-            && !self.auto.holds.iter().any(|h| Arc::ptr_eq(&h.store, &store))
+            && !self
+                .auto
+                .holds
+                .iter()
+                .any(|h| Arc::ptr_eq(&h.store, &store))
         {
             let hold = Hold::new(store, happening.time - rules.before);
             self.auto.holds.push(hold);
@@ -471,9 +480,8 @@ impl Desk {
         let Some((first, last)) = clip.marks.first().zip(clip.marks.last()) else {
             return false;
         };
-        let covers = |m: &&Made| {
-            m.by_hand && m.from <= first.0 - SECOND && m.to >= last.0 + SECOND / 2
-        };
+        let covers =
+            |m: &&Made| m.by_hand && m.from <= first.0 - SECOND && m.to >= last.0 + SECOND / 2;
         let Some(id) = self.made.iter().rfind(covers).map(|m| m.id) else {
             return false;
         };
@@ -565,10 +573,16 @@ impl Desk {
         // Everything is kept until it is clear what of it is needed. In Fortnite, the file is
         // there from the start of a match, and in Siege only after a round.
         if let Some(store) = running
-            && !self.auto.holds.iter().any(|h| Arc::ptr_eq(&h.store, &store))
+            && !self
+                .auto
+                .holds
+                .iter()
+                .any(|h| Arc::ptr_eq(&h.store, &store))
             && (replays.siege || !found.is_empty())
         {
-            self.auto.holds.push(Hold::new(store, clock_now() - 40 * SECOND));
+            self.auto
+                .holds
+                .push(Hold::new(store, clock_now() - 40 * SECOND));
         }
         let room = if replays.expected || !found.is_empty() {
             replays.expected |= !found.is_empty();
@@ -609,7 +623,11 @@ impl Desk {
             return;
         };
         let siege = self.auto.replays.as_ref().is_some_and(|r| r.siege);
-        let short: String = replay.id.chars().filter(char::is_ascii_alphanumeric).collect();
+        let short: String = replay
+            .id
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect();
         let id = format!("{}-{}", origin.id, &short[short.len().saturating_sub(24)..]);
         if self.auto.current.as_ref().is_none_or(|c| c.id != id) {
             self.close_match();
@@ -711,7 +729,8 @@ fn store_with<'a>(
     let time = clip.marks.last().map_or(clip.from, |m| m.0);
     all.find(|store| {
         let files = lock(store);
-        time >= files.info.start && files.picture_at(time) <= files.newest + u64::from(files.info.fps)
+        time >= files.info.start
+            && files.picture_at(time) <= files.newest + u64::from(files.info.fps)
     })
     .cloned()
 }

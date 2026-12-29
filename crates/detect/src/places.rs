@@ -207,7 +207,9 @@ pub fn files(folder: &Path, end: &str) -> Vec<(PathBuf, SystemTime)> {
         };
         for file in inside {
             let path = file.path();
-            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(end))
+            if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case(end))
                 && let Ok(written) = file.metadata().and_then(|m| m.modified())
             {
                 found.push((path, written));

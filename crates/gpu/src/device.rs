@@ -1,5 +1,5 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::{Error, Result};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0};
 use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;

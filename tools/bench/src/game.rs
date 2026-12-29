@@ -194,7 +194,12 @@ fn picture_of(text: &str) -> Result<Vec<u8>> {
             ..Default::default()
         };
         FillRect(dc, &area, CreateSolidBrush(COLORREF(0x30_3030)));
-        DrawTextW(dc, &mut wide, &mut area, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(
+            dc,
+            &mut wide,
+            &mut area,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+        );
         let _ = GdiFlush();
         let count = (width * height * 4) as usize;
         let copy = std::slice::from_raw_parts(pixels.cast::<u8>(), count).to_vec();

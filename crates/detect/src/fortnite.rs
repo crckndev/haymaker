@@ -233,8 +233,13 @@ fn id_in(log: &str) -> Option<String> {
         let id: String = text.chars().take(32).collect();
         (id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit())).then(|| id.to_lowercase())
     };
-    let after = |mark: &str| log.match_indices(mark).find_map(|(at, _)| id(&log[at + mark.len()..]));
-    after("-epicuserid=").or_else(|| after("UserId=")).or_else(|| after("[MCP:"))
+    let after = |mark: &str| {
+        log.match_indices(mark)
+            .find_map(|(at, _)| id(&log[at + mark.len()..]))
+    };
+    after("-epicuserid=")
+        .or_else(|| after("UserId="))
+        .or_else(|| after("[MCP:"))
 }
 
 /// The own player: the one from the log, or the only one with as many eliminations.
@@ -272,10 +277,7 @@ pub fn read(path: &Path) -> Option<Replay> {
     Some(Replay {
         id: path.file_stem()?.to_string_lossy().into_owned(),
         info: MatchInfo {
-            outcome: found
-                .place
-                .filter(|p| p.0 == 1)
-                .map(|_| Outcome::Won),
+            outcome: found.place.filter(|p| p.0 == 1).map(|_| Outcome::Won),
             place: found.place.map(|p| (p.0, p.1)),
             ..MatchInfo::default()
         },
@@ -407,10 +409,18 @@ mod tests {
         out.extend(eliminated(100_000, &OTHER, &ME, true));
         out.extend(eliminated(130_000, &OTHER, &ME, false));
         out.extend(eliminated(200_000, &[7; 16], &OTHER, false));
-        let own: Vec<u8> = [0u32, 0, 2, 1].iter().flat_map(|n| n.to_le_bytes()).collect();
+        let own: Vec<u8> = [0u32, 0, 2, 1]
+            .iter()
+            .flat_map(|n| n.to_le_bytes())
+            .collect();
         out.extend(event("AthenaMatchStats", "AthenaMatchStats", 210_000, &own));
         let place: Vec<u8> = [0u32, 1, 98].iter().flat_map(|n| n.to_le_bytes()).collect();
-        out.extend(event("AthenaMatchTeamStats", "AthenaMatchTeamStats", 210_000, &place));
+        out.extend(event(
+            "AthenaMatchTeamStats",
+            "AthenaMatchTeamStats",
+            210_000,
+            &place,
+        ));
         out
     }
 

@@ -4,7 +4,7 @@
 mod scene;
 mod sound;
 
-use encode::nvenc::{Nvenc, PICTURES};
+use encode::nvenc::{Nvenc, pictures as in_flight};
 use encode::{Packet, Settings};
 use gpu::{Converter, Gpu, Method};
 use library::{Game, Kind, Library, Marker, NewClip, NewMatch, Outcome, Track, TrackKind};
@@ -363,7 +363,7 @@ fn render(gpu: &Gpu, story: &Story, seconds: f32, file: &Path) -> Result<()> {
     let video = file.with_extension("h264");
     let scene = Scene::new(gpu, SIZE)?;
     let mut converter = Converter::new(gpu, Method::Pixel, SIZE, SIZE)?;
-    let pictures = (0..PICTURES)
+    let pictures = (0..in_flight(120))
         .map(|_| converter.create_output(SIZE.0, SIZE.1))
         .collect::<gpu::Result<_>>()?;
     let settings = Settings {

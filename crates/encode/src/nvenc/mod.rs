@@ -18,10 +18,16 @@ use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 use windows::core::{Interface, s, w};
 
-/// Pictures in flight. NVIDIA asks for at least four, plus one of slack for a busy GPU.
-pub const PICTURES: usize = 5;
+/// Pictures in flight. NVIDIA asks for at least four, and more only cost memory: also with a
+/// busy GPU, none had to be left out. At higher rates, there is less time for each.
+pub fn pictures(fps: u32) -> usize {
+    if fps > 60 { 5 } else { 4 }
+}
+
 /// Finished pictures waiting to be read. The driver sets aside several megabytes for each.
-const OUTPUTS: usize = 4;
+fn outputs(fps: u32) -> usize {
+    if fps > 60 { 4 } else { 3 }
+}
 
 /// An encoder that takes this long has failed.
 const STUCK: Duration = Duration::from_secs(1);
@@ -117,7 +123,7 @@ impl<S: FnMut(Packet)> Nvenc<S> {
             session,
             inputs: Vec::new(),
             outputs: Vec::new(),
-            jobs: VecDeque::with_capacity(OUTPUTS),
+            jobs: VecDeque::with_capacity(outputs(settings.fps)),
             latest: None,
             sink,
             stats: Stats::default(),
@@ -140,7 +146,7 @@ impl<S: FnMut(Packet)> Nvenc<S> {
                 uses: 0,
             });
         }
-        for _ in 0..OUTPUTS {
+        for _ in 0..outputs(settings.fps) {
             let mut params: sys::CreateBitstreamBuffer = unsafe { zeroed() };
             params.version = sys::CREATE_BITSTREAM_BUFFER_VER;
             call!(encoder.session, create_bitstream_buffer(&mut params))?;
