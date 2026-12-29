@@ -85,7 +85,9 @@ impl PictureChain {
             desc.Usage = D3D11_USAGE_STAGING;
             desc.BindFlags = 0;
             desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
-            self.gpu.device.CreateTexture2D(&desc, None, Some(&mut copy))?;
+            self.gpu
+                .device
+                .CreateTexture2D(&desc, None, Some(&mut copy))?;
             let copy = copy.ok_or(Error::Unsupported("picture memory"))?;
             let context = &self.gpu.context;
             context.CopyResource(&copy, &self.scaled);
@@ -95,10 +97,16 @@ impl PictureChain {
             for y in 0..desc.Height {
                 let line = map.pData.cast::<u8>().add((y * map.RowPitch) as usize);
                 let line = std::slice::from_raw_parts(line, desc.Width as usize * 4);
-                pixels.extend(line.as_chunks::<4>().0.iter().flat_map(|&[b, g, r, _]| [r, g, b, 255]));
+                pixels.extend(
+                    line.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .flat_map(|&[b, g, r, _]| [r, g, b, 255]),
+                );
             }
             context.Unmap(&copy, 0);
-            image::RgbaImage::from_raw(desc.Width, desc.Height, pixels).ok_or(Error::Unsupported("picture memory"))
+            image::RgbaImage::from_raw(desc.Width, desc.Height, pixels)
+                .ok_or(Error::Unsupported("picture memory"))
         }
     }
 }

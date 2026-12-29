@@ -1,3 +1,4 @@
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::{Error, Result};
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0};
@@ -20,9 +21,16 @@ pub struct Gpu {
     pub device: ID3D11Device,
     pub context: ID3D11DeviceContext,
     pub adapter: AdapterInfo,
+    turn: Arc<Mutex<()>>,
 }
 
 impl Gpu {
+    /// Drawing takes several steps that share the state of the device. Whoever draws keeps this
+    /// until all of them are done, so that threads do not mix up each other's pictures.
+    pub fn turn(&self) -> MutexGuard<'_, ()> {
+        self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Finds the adapter whose output is `monitor`, so frames never cross between GPUs.
     pub fn for_monitor(monitor: HMONITOR) -> Result<Self> {
         let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))? };
@@ -106,6 +114,7 @@ impl Gpu {
             device,
             context,
             adapter: info,
+            turn: Arc::default(),
         })
     }
 }

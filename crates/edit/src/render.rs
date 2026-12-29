@@ -205,6 +205,7 @@ impl Renderer {
         over: bool,
         constants: &Constants,
     ) {
+        let _turn = self.gpu.turn();
         let c = &self.gpu.context;
         let port = D3D11_VIEWPORT {
             Width: size.0 as f32,
@@ -606,6 +607,7 @@ impl Renderer {
             (shown.0 * grow, shown.1 * grow)
         };
         c.crop = [crop.left, crop.top, 1. - crop.right, 1. - crop.bottom];
+        let mut edge = 0.;
         let (inputs, size) = match &item.content {
             Content::Video(video) => {
                 let at = video.file_time(now);
@@ -632,7 +634,8 @@ impl Renderer {
                 ([Some(still.view.clone()), None], fit(still.size))
             }
             Content::Text(_) | Content::Shape(_) => {
-                let (view, size) = self.drawing(item, now, &pose)?;
+                let (view, size, around) = self.drawing(item, now, &pose)?;
+                edge = around;
                 c.crop = [0., 0., 1., 1.];
                 ([Some(view), None], size)
             }
@@ -665,13 +668,18 @@ impl Renderer {
         self.pass(&self.layer, true, inputs, target, self.size, true, &c);
         if project.item(item.id).is_some() {
             let pose = self.pose(item, now);
-            self.remember(item, size, &pose);
+            self.remember(item, (size.0 - edge * 2., size.1 - edge * 2.), &pose);
         }
         Ok(())
     }
 
     /// The picture of a text or shape, made again only when something about it changed.
-    fn drawing(&mut self, item: &Item, now: Time, pose: &Pose) -> Result<(View, (f32, f32))> {
+    fn drawing(
+        &mut self,
+        item: &Item,
+        now: Time,
+        pose: &Pose,
+    ) -> Result<(View, (f32, f32), f32)> {
         // Drawn a little too large instead of again for every step of a growing title.
         let step = (pose.scale.abs().max(0.05).log2() * 2.).ceil();
         let scale = 2f32.powf(step / 2.).clamp(0.05, 8.);
@@ -717,6 +725,7 @@ impl Renderer {
         Ok((
             drawing.view.clone(),
             (drawing.size.0 / scale, drawing.size.1 / scale),
+            drawing.edge / scale,
         ))
     }
 

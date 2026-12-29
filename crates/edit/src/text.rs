@@ -20,6 +20,8 @@ const MISSING: Error = Error::Unsupported("drawing text");
 pub struct Drawing {
     pub view: ID3D11ShaderResourceView,
     pub size: (f32, f32),
+    /// Room at each side for glows and shadows, which does not count as part of the thing.
+    pub edge: f32,
 }
 
 pub struct Pen {
@@ -62,6 +64,7 @@ impl Pen {
     fn picture(
         &self,
         size: (f32, f32),
+        edge: f32,
         draw: impl FnOnce(&ID2D1DeviceContext5) -> Result<()>,
     ) -> Result<Drawing> {
         let desc = D3D11_TEXTURE2D_DESC {
@@ -101,6 +104,7 @@ impl Pen {
             let target = self
                 .context
                 .CreateBitmapFromDxgiSurface(&surface, Some(&bitmap))?;
+            let _turn = self.gpu.turn();
             self.context.SetTarget(&target);
             self.context.BeginDraw();
             self.context.SetTransform(&moved(0., 0.));
@@ -114,6 +118,7 @@ impl Pen {
         Ok(Drawing {
             view: view.ok_or(MISSING)?,
             size: (desc.Width as f32, desc.Height as f32),
+            edge,
         })
     }
 
@@ -315,7 +320,7 @@ impl Pen {
                 metrics.height + 2. * extra,
             );
             let (x, y) = (extra - metrics.left, extra - metrics.top);
-            self.picture(size, |context| {
+            self.picture(size, extra - padding - em * 0.06, |context| {
                 if let Some(plate) = style.plate {
                     let area = D2D_RECT_F {
                         left: extra - padding,
@@ -452,7 +457,7 @@ impl Pen {
             )
             + 2.;
         let size = (height * aspect + 2. * extra, height + 2. * extra);
-        self.picture(size, |context| unsafe {
+        self.picture(size, extra, |context| unsafe {
             // Direct2D reads SVG by itself, and its paths can be drawn like any other shape.
             let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
             let stream: IStream = SHCreateMemStream(Some(svg.as_bytes())).ok_or(MISSING)?;

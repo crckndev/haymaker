@@ -1,5 +1,6 @@
 //! Times the way people write them.
 
+use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::Globalization::*;
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
@@ -45,6 +46,13 @@ pub fn bytes(bytes: u64) -> String {
     } else {
         format!("{mega:.1} MB")
     }
+}
+
+/// A folder without the name of the user, and not too long.
+pub fn short_path(path: &Path) -> String {
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    let inside = home.and_then(|home| path.strip_prefix(home).ok().map(Path::to_owned));
+    inside.as_deref().unwrap_or(path).display().to_string()
 }
 
 /// The time of day today, otherwise the day as well. Follows the user's Windows settings.

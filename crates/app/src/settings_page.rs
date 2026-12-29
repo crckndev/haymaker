@@ -846,10 +846,10 @@ impl SettingsPage {
                     choose(
                         "discord",
                         "Size for Discord",
-                        "Free accounts can send 10 MB, with Nitro 500 MB",
+                        "Free accounts can send 20 MB, with Nitro 500 MB",
                         vec![
                             (10, "10 MB"),
-                            (25, "25 MB"),
+                            (20, "20 MB"),
                             (50, "50 MB"),
                             (100, "100 MB"),
                             (500, "500 MB"),

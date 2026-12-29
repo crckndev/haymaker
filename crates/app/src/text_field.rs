@@ -347,6 +347,8 @@ impl TextField {
     }
 
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // Whatever is around the field must not take the keyboard back.
+        cx.stop_propagation();
         window.focus(&self.focus, cx);
         self.selecting = true;
         let at = self.at(event.position);

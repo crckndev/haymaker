@@ -45,6 +45,27 @@ impl Track {
             .unwrap_or(wanted.max(0))
     }
 
+    /// Puts an item at a time. If others are in the way it goes between them, and those after it
+    /// make room.
+    fn squeeze_in(&mut self, mut item: Item, wanted: Time) {
+        self.sort();
+        let wanted = wanted.max(0);
+        let middle = wanted + item.length / 2;
+        let before = |i: &&Item| i.start + i.length / 2 < middle;
+        let index = self.items.iter().take_while(before).count();
+        let floor = index.checked_sub(1).map_or(0, |n| self.items[n].end());
+        item.start = wanted.max(floor);
+        let mut end = item.end();
+        for later in &mut self.items[index..] {
+            if later.start >= end {
+                break;
+            }
+            later.start = end;
+            end = later.end();
+        }
+        self.items.insert(index, item);
+    }
+
     fn is_free(&self, start: Time, end: Time, without: &[u64]) -> bool {
         self.items
             .iter()
@@ -334,8 +355,8 @@ impl Project {
         }
     }
 
-    /// Moves items in time, and by a number of tracks. Things in the way make them go to the
-    /// nearest free place, or to a new track.
+    /// Moves items in time, and by a number of tracks. Things in the way make room. A clip that
+    /// changes places with its neighbors leaves no gap behind.
     pub fn shift(&mut self, ids: &[u64], by: Time, rows: isize) {
         let first = self
             .tracks
@@ -350,14 +371,24 @@ impl Project {
             if track.locked {
                 continue;
             }
+            let alone = track.items.iter().filter(|i| ids.contains(&i.id)).count() == 1;
             while let Some(place) = track.items.iter().position(|i| ids.contains(&i.id)) {
                 let mut item = track.items.remove(place);
-                item.start += by;
+                let start = item.start + by;
+                let free = track.is_free(start, start + item.length, &[]);
+                let before = place.checked_sub(1).map_or(0, |n| track.items[n].end());
+                let next = track.items.get(place).map(|i| i.start);
+                if alone && rows == 0 && !free && before == item.start && next == Some(item.end()) {
+                    track.items[place..]
+                        .iter_mut()
+                        .for_each(|i| i.start -= item.length);
+                }
+                item.start = start;
                 moving.push((row, item));
             }
         }
         let mut above = 0;
-        for (row, mut item) in moving {
+        for (row, item) in moving {
             let wanted = row as isize + rows + above;
             if wanted < 0
                 || wanted as usize >= self.tracks.len()
@@ -368,12 +399,37 @@ impl Project {
                 self.tracks[index].items.push(item);
                 continue;
             }
-            let track = &mut self.tracks[wanted as usize];
-            item.start = track.free_spot(item.start, item.length, &[]);
-            track.items.push(item);
-            track.sort();
+            let start = item.start;
+            self.tracks[wanted as usize].squeeze_in(item, start);
         }
         self.tidy();
+    }
+
+    /// Moves everything after an empty place on a track up to it.
+    pub fn close_gap(&mut self, track: usize, time: Time) {
+        let Some(track) = self.tracks.get_mut(track) else {
+            return;
+        };
+        let from = track
+            .items
+            .iter()
+            .map(Item::end)
+            .filter(|&end| end <= time)
+            .max()
+            .unwrap_or(0);
+        let to = track
+            .items
+            .iter()
+            .map(|i| i.start)
+            .filter(|&start| start > time)
+            .min();
+        if let Some(to) = to.filter(|_| track.is_free(time, time + 1, &[])) {
+            track
+                .items
+                .iter_mut()
+                .filter(|i| i.start >= to)
+                .for_each(|i| i.start -= to - from);
+        }
     }
 
     pub fn duplicate(&mut self, ids: &[u64]) -> Vec<u64> {
@@ -663,16 +719,41 @@ mod tests {
     }
 
     #[test]
-    fn moves_to_free_places() {
-        let (mut project, first, second) = two();
-        project.shift(&[second], -3 * SECOND, 0);
+    fn moves_and_changes_places() {
+        let (mut project, _, second) = two();
+        project.shift(&[second], -SECOND, 0);
         assert_eq!(spans(&project, 0), [(0, 4000), (4000, 2000)], "no overlap");
-        project.shift(&[second], -3 * SECOND, -1);
-        assert_eq!(spans(&project, 0), [(1000, 2000)], "a new track on top");
-        assert_eq!(spans(&project, 1), [(0, 4000)]);
-        project.shift(&[first, second], -9 * SECOND, 0);
-        assert_eq!(spans(&project, 1), [(0, 4000)], "never before the start");
-        project.shift(&[second], 0, 1);
+        project.shift(&[second], -3 * SECOND, 0);
+        assert_eq!(
+            spans(&project, 0),
+            [(1000, 2000), (3000, 4000)],
+            "its middle is further left"
+        );
+        let (mut project, first2, second2) = two();
+        project.shift(&[first2], 3 * SECOND, 0);
+        assert_eq!(
+            spans(&project, 0),
+            [(0, 2000), (3000, 4000)],
+            "no gap where it was"
+        );
+        project.shift(&[second2], 9 * SECOND, 0);
+        assert_eq!(
+            spans(&project, 0),
+            [(3000, 4000), (9000, 2000)],
+            "free places are kept"
+        );
+        project.close_gap(0, 8 * SECOND);
+        project.close_gap(0, SECOND);
+        project.close_gap(0, SECOND);
+        project.close_gap(0, 30 * SECOND);
+        assert_eq!(spans(&project, 0), [(0, 4000), (4000, 2000)]);
+        project.shift(&[first2], 3 * SECOND, 0);
+        project.shift(&[second2], 0, -1);
+        assert_eq!(spans(&project, 0), [(0, 2000)], "a new track on top");
+        assert_eq!(spans(&project, 1), [(3000, 4000)]);
+        project.shift(&[first2, second2], -9 * SECOND, 0);
+        assert_eq!(spans(&project, 1), [(3000, 4000)], "never before the start");
+        project.shift(&[second2], 20 * SECOND, 1);
         assert_eq!(project.tracks.len(), 1, "empty tracks go away");
     }
 

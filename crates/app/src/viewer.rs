@@ -43,7 +43,7 @@ actions!(
 );
 
 pub fn bind_keys(cx: &mut App) {
-    let on = Some("Viewer");
+    let on = Some("Viewer && !TextField");
     cx.bind_keys([
         KeyBinding::new("space", PlayPause, on),
         KeyBinding::new("k", PlayPause, on),

@@ -72,6 +72,7 @@ fn main() {
         shell::bind_keys(cx);
         library_page::bind_keys(cx);
         viewer::bind_keys(cx);
+        editor::bind_keys(cx);
         text_field::bind_keys(cx);
         let normal = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(first_place(cx))),

@@ -419,11 +419,7 @@ pub fn clip_card(
                     }),
             )
     });
-    let dragged = Dragged {
-        title: clip.title.clone().into(),
-        poster: poster(clip),
-        clip: id,
-    };
+    let dragged = Dragged::new(clip);
     div()
         .id(("clip", id as u64))
         .role(Role::Button)
@@ -477,6 +473,16 @@ pub struct Dragged {
     pub clip: i64,
     title: SharedString,
     poster: PathBuf,
+}
+
+impl Dragged {
+    pub fn new(clip: &Clip) -> Self {
+        Self {
+            title: clip.title.clone().into(),
+            poster: poster(clip),
+            clip: clip.id,
+        }
+    }
 }
 
 impl Render for Dragged {

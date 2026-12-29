@@ -257,7 +257,9 @@ impl Converter {
             pad: [0; 2],
         };
         let view = self.source_view(source)?;
-        let context = &self.gpu.context;
+        let gpu = self.gpu.clone();
+        let _turn = gpu.turn();
+        let context = &gpu.context;
         unsafe {
             if params != self.params {
                 let data = std::ptr::from_ref(&params).cast();
@@ -268,6 +270,10 @@ impl Converter {
             let views = [Some(view)];
             if self.method == Method::Pixel {
                 context.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                // Others may have drawn with settings of their own.
+                context.OMSetBlendState(None, None, u32::MAX);
+                context.OMSetDepthStencilState(None, 0);
+                context.RSSetState(None);
                 context.VSSetShader(&self.vertex, None);
                 context.VSSetConstantBuffers(0, Some(&constants));
                 context.PSSetConstantBuffers(0, Some(&constants));

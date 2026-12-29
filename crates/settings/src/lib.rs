@@ -382,7 +382,7 @@ impl Default for Editor {
             export_height: 1080,
             export_fps: 60,
             export_bitrate: 25,
-            discord_size: 10,
+            discord_size: 20,
             snapping: true,
             preview_scale: 1.,
         }
@@ -402,6 +402,8 @@ pub struct Window {
     pub start_with_windows: bool,
     /// Close the window when a game starts, so it costs nothing while playing.
     pub close_for_games: bool,
+    /// Height of the editor's timeline.
+    pub timeline: f32,
 }
 
 impl Default for Window {
@@ -413,6 +415,7 @@ impl Default for Window {
             hover_play: true,
             start_with_windows: false,
             close_for_games: true,
+            timeline: 330.,
         }
     }
 }

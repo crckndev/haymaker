@@ -148,6 +148,22 @@ impl Shell {
         let overlay = overlay::install(text, cx);
         cx.set_global(Handle(cx.weak_entity()));
         cx.set_global(crate::viewer::Silent(silent));
+        let exports = exports::install(cx);
+        cx.observe(&exports, |_, _, cx| cx.notify()).detach();
+        window.on_window_should_close(cx, |window, cx| {
+            if !exports::is_busy(cx) {
+                return true;
+            }
+            overlay::confirm(
+                "Stop the export?",
+                "A video is still being made. If you close the window now, it is lost.",
+                "Stop and close",
+                |window, _| window.remove_window(),
+                window,
+                cx,
+            );
+            false
+        });
         let search = cx.new(|cx| TextField::new("Search clips, maps, weapons…", cx));
         cx.subscribe_in(&search, window, |shell, field, _: &Changed, window, cx| {
             let text = field.read(cx).text();

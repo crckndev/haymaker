@@ -179,6 +179,8 @@ pub enum Content {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Video {
+    /// What people call it, for example "Ace".
+    pub name: String,
     pub file: PathBuf,
     pub size: (u32, u32),
     /// Length of the whole file.
@@ -339,6 +341,7 @@ impl Speed {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Picture {
+    pub name: String,
     pub file: PathBuf,
     pub size: (u32, u32),
 }

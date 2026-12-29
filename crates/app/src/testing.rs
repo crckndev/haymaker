@@ -79,9 +79,17 @@ impl Test {
         })
         .detach();
         if place == Place::OutOfSight {
+            HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
             steer(root.clone(), handle, window, cx);
         }
     }
+}
+
+static HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether this whole run happens where nobody sees it.
+pub fn is_hidden() -> bool {
+    HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 pub fn is_out_of_sight(window: &Window) -> bool {

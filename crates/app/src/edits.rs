@@ -259,12 +259,7 @@ impl Render for EditsPage {
                         }),
                 )
                 .on_drag(dragged, |file, _, _, cx| cx.new(|_| file.clone()))
-                .external_drag_payload(|file: &Finished, _, _| {
-                    Some(ExternalDragPayload::Files(FileDragPaths::new([(
-                        file.0.clone(),
-                        false,
-                    )])))
-                })
+                .external_drag_payload(|file: &Finished, _, _| file.payload())
         });
         let files: Vec<_> = files.collect();
         let empty = cards.is_empty();
@@ -317,7 +312,19 @@ impl Render for EditsPage {
 
 /// A finished video on its way out of the window.
 #[derive(Clone)]
-struct Finished(std::path::PathBuf);
+pub struct Finished(std::path::PathBuf);
+
+impl Finished {
+    pub fn new(export: &library::Export) -> Self {
+        Self(export.file.clone())
+    }
+
+    /// What other programs get when it is dropped onto them.
+    pub fn payload(&self) -> Option<ExternalDragPayload> {
+        let files = FileDragPaths::new([(self.0.clone(), false)]);
+        Some(ExternalDragPayload::Files(files))
+    }
+}
 
 impl Render for Finished {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
