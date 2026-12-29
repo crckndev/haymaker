@@ -6,6 +6,6 @@ mod error;
 mod timer;
 
 pub use convert::{Converter, Method, Nv12Texture};
-pub use device::{AdapterInfo, Gpu};
+pub use device::{AdapterInfo, Gpu, Turn};
 pub use error::{Error, Result};
 pub use timer::GpuTimer;

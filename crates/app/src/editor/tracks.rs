@@ -559,12 +559,17 @@ impl Editor {
 
     pub(super) fn hold_picture(&mut self, cx: &mut Context<Self>) {
         let now = self.now();
-        let Some(id) = self
-            .lead()
-            .filter(|i| i.start <= now && now <= i.end())
-            .map(|i| i.id)
-        else {
-            return overlay::note("snowflake", "Move the playhead to the picture to hold", cx);
+        let here = |item: &&Item| {
+            let still = matches!(&item.content, Content::Video(video) if !video.freeze);
+            still && item.start <= now && now < item.end()
+        };
+        // What is chosen, or else what can be seen right now.
+        let on_top = || {
+            let tracks = self.project.tracks.iter().rev().filter(|t| !t.hidden);
+            tracks.flat_map(|t| &t.items).find(here)
+        };
+        let Some(id) = self.lead().filter(here).or_else(on_top).map(|i| i.id) else {
+            return overlay::note("snowflake", "There is no video at the playhead", cx);
         };
         let mut made = None;
         self.change(cx, |project| made = project.freeze(id, now, 2 * SECOND));

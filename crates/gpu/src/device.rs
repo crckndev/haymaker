@@ -1,5 +1,4 @@
 use crate::{Error, Result};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0};
 use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
@@ -21,14 +20,25 @@ pub struct Gpu {
     pub device: ID3D11Device,
     pub context: ID3D11DeviceContext,
     pub adapter: AdapterInfo,
-    turn: Arc<Mutex<()>>,
+    lock: ID3D10Multithread,
+}
+
+/// Until this is dropped, no other thread gets to the device.
+pub struct Turn(ID3D10Multithread);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        unsafe { self.0.Leave() };
+    }
 }
 
 impl Gpu {
     /// Drawing takes several steps that share the state of the device. Whoever draws keeps this
-    /// until all of them are done, so that threads do not mix up each other's pictures.
-    pub fn turn(&self) -> MutexGuard<'_, ()> {
-        self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    /// until all of them are done. It also stops threads that Windows has started, such as those
+    /// that decode video, which would otherwise change that state in between.
+    pub fn turn(&self) -> Turn {
+        unsafe { self.lock.Enter() };
+        Turn(self.lock.clone())
     }
 
     /// Finds the adapter whose output is `monitor`, so frames never cross between GPUs.
@@ -105,16 +115,13 @@ impl Gpu {
         let context: ID3D11DeviceContext =
             context.ok_or(Error::Unsupported("no Direct3D context"))?;
         // The encoder reads finished frames from a second thread.
-        let _ = unsafe {
-            context
-                .cast::<ID3D10Multithread>()?
-                .SetMultithreadProtected(true)
-        };
+        let lock: ID3D10Multithread = context.cast()?;
+        let _ = unsafe { lock.SetMultithreadProtected(true) };
         Ok(Self {
             device,
             context,
             adapter: info,
-            turn: Arc::default(),
+            lock,
         })
     }
 }

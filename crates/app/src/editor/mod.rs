@@ -467,6 +467,12 @@ impl Editor {
             };
             editor.build_parts(cx);
             editor.start_engine(cx);
+            // An edit that fades in would welcome everyone with a black picture.
+            let items = editor.project.tracks.iter().filter_map(|t| t.items.first());
+            let fades = items.filter(|i| i.start == 0).filter_map(|i| i.enter);
+            if let Some(length) = fades.map(|motion| motion.length).max() {
+                editor.seek(length, cx);
+            }
             editor.load_fonts(cx);
             editor.make_samples(cx);
             editor.show_all(cx);

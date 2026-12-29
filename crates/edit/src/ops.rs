@@ -495,12 +495,14 @@ impl Project {
         };
         let at = video.file_time(time - item.start);
         self.split(&[id], time);
-        for later in self.tracks[track]
-            .items
-            .iter_mut()
-            .filter(|i| i.start >= time)
-        {
-            later.start += length;
+        // Titles and effects stay with the pictures that they were made for. Sound goes on.
+        for (index, other) in self.tracks.iter_mut().enumerate() {
+            let later = other.items.iter_mut().filter(|i| i.start >= time);
+            for item in later {
+                if index == track || !matches!(item.content, Content::Sound(_)) {
+                    item.start += length;
+                }
+            }
         }
         let still = Video {
             from: at,

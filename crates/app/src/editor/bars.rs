@@ -264,12 +264,12 @@ impl Editor {
                 "Mark this moment (M)",
                 |e, _, cx| e.add_marker(cx),
             ))
-            .child(
-                tool("hold", "snowflake", "Hold this picture", |e, _, cx| {
-                    e.hold_picture(cx)
-                })
-                .off(self.chosen.is_empty()),
-            );
+            .child(tool(
+                "hold",
+                "snowflake",
+                "Hold this picture",
+                |e, _, cx| e.hold_picture(cx),
+            ));
         let width = f32::from(window.viewport_size().width);
         let play = if self.playing {
             "pause-fill"

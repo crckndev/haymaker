@@ -251,3 +251,97 @@ fn copies_without_loss() {
         assert_eq!(made.sounds, 1);
     }
 }
+
+/// Draws the same picture again and again while other threads decode video on the same device.
+#[test]
+#[ignore = "needs footage"]
+fn draws_the_same_while_video_is_decoded() {
+    let (gpu, (clip, _)) = (gpu(), paths());
+    let mut project = Project {
+        width: 1920,
+        height: 1080,
+        ..Default::default()
+    };
+    let style = TextStyle {
+        glow: Some(Glow {
+            color: Color::hex(0x6d5cff),
+            size: 0.4,
+        }),
+        ..Default::default()
+    };
+    let text = Text {
+        text: "one more left".into(),
+        words: Vec::new(),
+        style,
+    };
+    project.add(
+        Item {
+            length: 2 * SECOND,
+            content: Content::Text(text),
+            ..Default::default()
+        },
+        None,
+    );
+    const SIZE: (u32, u32) = (480, 270);
+    let draw = || {
+        // A new renderer each time, so that the text is drawn again as well.
+        let mut renderer = Renderer::new(&gpu, SIZE).unwrap();
+        let canvas = Canvas::new(&gpu, SIZE, false).unwrap();
+        renderer
+            .draw(&project, SECOND, &canvas.target, SIZE)
+            .unwrap();
+        canvas.read(&gpu).unwrap()
+    };
+    let right = draw();
+    assert!(right.pixels().any(|p| p.0[..3] != [0, 0, 0]));
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let wrong = std::thread::scope(|scope| {
+        // Someone else who draws, in another size each time.
+        {
+            let (gpu, project, stop) = (&gpu, &project, &stop);
+            scope.spawn(move || {
+                let mut project = project.clone();
+                project.background = Background::Blur(0.6);
+                for round in 0u32.. {
+                    if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    let size = (300 + round % 7 * 90, 500 - round % 5 * 60);
+                    let mut renderer = Renderer::new(gpu, size).unwrap();
+                    let canvas = Canvas::new(gpu, size, false).unwrap();
+                    for step in 0..3 {
+                        let time = SECOND + step * SECOND / 60;
+                        renderer.draw(&project, time, &canvas.target, size).unwrap();
+                    }
+                }
+            });
+        }
+        for start in 0..2 {
+            let (gpu, clip, stop) = (&gpu, &clip, &stop);
+            scope.spawn(move || {
+                let mut reader = media::VideoReader::open(gpu, clip).unwrap();
+                let size = (reader.width, reader.height);
+                let mut chain = media::PictureChain::new(gpu, size, (640, 360)).unwrap();
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    reader.seek(start * SECOND).unwrap();
+                    for _ in 0..40 {
+                        let Some(decoded) = reader.read().unwrap() else {
+                            break;
+                        };
+                        chain.show(&decoded).unwrap();
+                    }
+                }
+            });
+        }
+        let begun = std::time::Instant::now();
+        let (mut wrong, mut count) = (0, 0);
+        while begun.elapsed().as_secs() < 12 {
+            wrong += usize::from(draw() != right);
+            count += 1;
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        println!("{count} pictures, {wrong} wrong");
+        wrong
+    });
+    assert_eq!(wrong, 0);
+}
