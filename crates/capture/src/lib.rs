@@ -28,6 +28,12 @@ pub trait Source {
     /// Gives the image back once the GPU commands that read it are queued.
     fn release(&mut self);
 
+    /// Whether an image may be kept while the next one is taken. Using two at once interrupts the
+    /// game's own work on the GPU only half as often.
+    fn holds_two(&self) -> bool {
+        false
+    }
+
     /// Whether other windows in front of the game are in the image, too.
     fn sees_everything(&self) -> bool {
         false

@@ -297,7 +297,7 @@ fn encode_start(gpu: &Gpu, file: &Path, start: i64, count: usize, fps: u32) -> R
         }
         // The encoder works beside the decoder and may need a moment.
         let index = loop {
-            if let Some(index) = encoder.acquire()? {
+            if let Some(index) = encoder.acquire(None)? {
                 break index;
             }
             std::thread::sleep(std::time::Duration::from_millis(1));

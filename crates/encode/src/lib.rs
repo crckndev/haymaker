@@ -32,8 +32,9 @@ pub type Sink = Box<dyn FnMut(Packet)>;
 
 /// Everything is called from the thread that records.
 pub trait Encoder {
-    /// The next picture to draw into, or `None` while all of them are in use.
-    fn acquire(&mut self) -> Result<Option<usize>>;
+    /// The next picture to draw into, or `None` while all of them are in use. `beside` was given
+    /// out before and is still being drawn.
+    fn acquire(&mut self, beside: Option<usize>) -> Result<Option<usize>>;
     fn picture(&self, index: usize) -> &Nv12Texture;
     /// Encodes a picture as this frame.
     fn submit(&mut self, index: usize, frame: u64) -> Result<()>;

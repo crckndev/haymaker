@@ -241,6 +241,11 @@ impl Converter {
         self.to_white = 80. / white.max(80.);
     }
 
+    /// Sends everything that was queued to the GPU. After that, the sources can be given back.
+    pub fn flush(&self) {
+        unsafe { self.gpu.context.Flush() };
+    }
+
     /// Forgets cached views, for when the capture side replaces its textures.
     pub fn reset_sources(&mut self) {
         self.sources.clear();

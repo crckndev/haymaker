@@ -383,7 +383,7 @@ fn render(gpu: &Gpu, story: &Story, seconds: f32, file: &Path) -> Result<()> {
     let mut encoder = Nvenc::new(gpu, &settings, 4, pictures, sink)?;
     for frame in 0..(seconds * FPS as f32) as u64 {
         let index = loop {
-            match encoder.acquire()? {
+            match encoder.acquire(None)? {
                 Some(index) => break index,
                 None => std::thread::sleep(Duration::from_millis(1)),
             }

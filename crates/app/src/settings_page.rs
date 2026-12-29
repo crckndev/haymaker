@@ -1015,7 +1015,7 @@ impl SettingsPage {
                     ),
                     row(
                         "Nothing is put into your games",
-                        "The recorder only looks from the outside, which anti-cheat software accepts",
+                        "The recorder only looks from the outside and never reads a game's memory",
                         icon("check-circle-fill", 20., theme::green()),
                     ),
                     row(

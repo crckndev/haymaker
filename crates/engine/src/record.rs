@@ -268,8 +268,8 @@ fn record(
     // On HDR screens, pictures with eight bits per color would look washed out.
     let mut white = gpu::white_of(monitor);
     let capture = WindowCapture::supported().and_then(|()| match white {
-        Some(_) => WindowCapture::with_light(&gpu, window, Limit::Queue(2)),
-        None => WindowCapture::new(&gpu, window, Limit::Queue(2)),
+        Some(_) => WindowCapture::with_light(&gpu, window, Limit::Pairs),
+        None => WindowCapture::new(&gpu, window, Limit::Pairs),
     });
     let mut source: Box<dyn Source> = match capture {
         Ok(capture) if capture.is_borderless || options.window == 0 => {
@@ -366,12 +366,27 @@ fn record(
     lock(&store).info.start = taken - age.average();
     *lock(&shared.store) = Some(store.clone());
     shared.round.fetch_add(1, Ordering::Relaxed);
+    let mut waiting: Option<Drawn> = None;
+    // Nothing comes to go along with the image that waits.
+    macro_rules! last {
+        () => {
+            hand_over(
+                waiting.take(),
+                None,
+                &mut converter,
+                encoder.as_mut(),
+                source.as_mut(),
+            )?
+        };
+    }
+    let together = source.holds_two();
     let mut size = game;
     let mut last_new = Instant::now();
     let mut missed_all = 0;
     loop {
         let tick = ticker.wait()?;
         if stopped() {
+            last!();
             encoder.finish()?;
             return Ok(End::Stop);
         }
@@ -380,6 +395,9 @@ fn record(
             let _ = unsafe { K32EmptyWorkingSet(GetCurrentProcess()) };
         }
         let missed = tick.missed.min(u64::from(options.fps));
+        if missed > 0 {
+            last!();
+        }
         for index in tick.index - missed..tick.index {
             encoder.repeat(index)?;
         }
@@ -391,6 +409,7 @@ fn record(
         let hidden = source.sees_everything() && !is_in_front(window);
         let next = if hidden { None } else { source.next()? };
         let Some(frame) = next else {
+            last!();
             encoder.repeat(tick.index)?;
             // Without a new picture for long, the game is hidden or gone.
             if last_new.elapsed() > Duration::from_secs(2) && tick.index % 30 == 0 {
@@ -410,17 +429,19 @@ fn record(
         }
         let now = (frame.width & !1, frame.height & !1);
         if now != size {
+            last!();
             // The same shape in another size only changes the scaling.
             if output_size(now, options.height) != (width, height) {
-                source.release();
                 encoder.finish()?;
                 return Ok(End::Again);
             }
             converter.reset_sources();
             size = now;
+            encoder.repeat(tick.index)?;
+            continue;
         }
         if shared.paused.load(Ordering::Relaxed) {
-            source.release();
+            last!();
             encoder.finish()?;
             return Ok(End::Again);
         }
@@ -431,15 +452,62 @@ fn record(
                 Err(_) => drop(give),
             }
         }
-        let Some(index) = encoder.acquire()? else {
-            source.release();
+        let Some(index) = encoder.acquire(waiting.as_ref().map(|w| w.index))? else {
+            last!();
             encoder.skip();
             continue;
         };
-        converter.convert(&frame.texture, size, encoder.picture(index))?;
-        encoder.submit(index, tick.index)?;
-        source.release();
+        let drawn = Drawn {
+            texture: frame.texture,
+            size,
+            index,
+            tick: tick.index,
+        };
+        if together && waiting.is_none() {
+            waiting = Some(drawn);
+            continue;
+        }
+        let encoder = encoder.as_mut();
+        hand_over(
+            waiting.take(),
+            Some(drawn),
+            &mut converter,
+            encoder,
+            source.as_mut(),
+        )?;
     }
+}
+
+/// An image of the game that waits for the next one.
+struct Drawn {
+    texture: ID3D11Texture2D,
+    size: (u32, u32),
+    /// The encoder's picture that it goes into.
+    index: usize,
+    tick: u64,
+}
+
+/// Converts one or two images, gives all images back, and passes the results on to the encoder.
+/// Both are converted before the encoder gets the first, so that the GPU does it in one go.
+fn hand_over(
+    first: Option<Drawn>,
+    second: Option<Drawn>,
+    converter: &mut Converter,
+    encoder: &mut dyn Encoder,
+    source: &mut dyn Source,
+) -> Result<()> {
+    let all = [first, second];
+    for image in all.iter().flatten() {
+        converter.convert(&image.texture, image.size, encoder.picture(image.index))?;
+    }
+    // Talking to the encoder takes a few milliseconds. If the images came back only after that,
+    // every second one would be taken late, and motion would stutter.
+    converter.flush();
+    source.release();
+    for image in all.iter().flatten() {
+        encoder.submit(image.index, image.tick)?;
+    }
+    Ok(())
 }
 
 /// Whether the user is in this window, or in another one of the same program.

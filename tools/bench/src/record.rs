@@ -267,7 +267,7 @@ fn record(options: &Options, stop: &AtomicBool) -> Result<String> {
             encoder.repeat(tick.index)?;
             continue;
         };
-        let Some(index) = encoder.acquire()? else {
+        let Some(index) = encoder.acquire(None)? else {
             source.release();
             encoder.skip();
             continue;

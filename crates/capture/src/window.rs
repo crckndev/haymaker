@@ -1,5 +1,6 @@
 use crate::{Frame, Source};
 use gpu::{Error, Gpu, Result};
+use std::collections::VecDeque;
 use std::time::Duration;
 use windows::Graphics::Capture::*;
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
@@ -30,6 +31,8 @@ pub enum Limit {
     /// Take exactly one frame per tick from this many buffers. Windows can only copy a new
     /// frame when one is given back, so it copies as many as are used. Works everywhere.
     Queue(i32),
+    /// The same with one more buffer, so that two frames can be used at once.
+    Pairs,
     /// Ask for a minimum gap between frames and keep the newest. Needs Windows 11 24H2.
     MinInterval(Duration),
 }
@@ -43,7 +46,8 @@ pub struct WindowCapture {
     buffers: i32,
     limit: Limit,
     format: DirectXPixelFormat,
-    held: Option<Direct3D11CaptureFrame>,
+    /// Frames that were handed out, and whether they are not needed any more.
+    held: VecDeque<(Direct3D11CaptureFrame, bool)>,
     /// Whether this Windows version honours a minimum gap.
     pub has_min_interval: bool,
     /// Whether Windows leaves out the frame that it draws around captured windows.
@@ -89,16 +93,15 @@ impl WindowCapture {
         let device: IDirect3DDevice =
             unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi)? }.cast()?;
         let size = item.Size()?;
-        let buffers = if let Limit::Queue(buffers) = limit {
-            buffers
-        } else {
-            3
+        let buffers = match limit {
+            Limit::Queue(buffers) => buffers,
+            Limit::Pairs | Limit::MinInterval(_) => 3,
         };
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&device, format, buffers, size)?;
         let session = pool.CreateCaptureSession(&item)?;
         let gap = match limit {
             // Left at its default, some Windows versions cap capture near 50 frames a second.
-            Limit::Queue(_) => Duration::from_millis(1),
+            Limit::Queue(_) | Limit::Pairs => Duration::from_millis(1),
             Limit::MinInterval(gap) => gap,
         };
         let ticks = windows::Foundation::TimeSpan::from_micros(gap.as_micros() as i64);
@@ -115,10 +118,20 @@ impl WindowCapture {
             buffers,
             limit,
             format,
-            held: None,
+            held: VecDeque::new(),
             has_min_interval,
             is_borderless,
         })
+    }
+
+    fn give_back(&mut self, only_used: bool) {
+        self.held.retain(|(frame, used)| {
+            let keep = only_used && !used;
+            if !keep {
+                let _ = frame.Close();
+            }
+            keep
+        });
     }
 
     pub fn show_cursor(&self, shown: bool) {
@@ -132,13 +145,13 @@ impl WindowCapture {
 
 impl Source for WindowCapture {
     fn next(&mut self) -> Result<Option<Frame>> {
-        self.release();
+        self.give_back(self.limit == Limit::Pairs);
         let mut newest: Option<Direct3D11CaptureFrame> = None;
         while let Ok(frame) = self.pool.TryGetNextFrame() {
             if let Some(older) = newest.replace(frame) {
                 older.Close()?;
             }
-            if matches!(self.limit, Limit::Queue(_)) {
+            if matches!(self.limit, Limit::Queue(_) | Limit::Pairs) {
                 break;
             }
         }
@@ -147,6 +160,7 @@ impl Source for WindowCapture {
         if size != self.size && size.Width > 0 && size.Height > 0 {
             // The window changed size. The next frame arrives in matching buffers.
             frame.Close()?;
+            self.give_back(false);
             self.size = size;
             self.pool
                 .Recreate(&self.device, self.format, self.buffers, size)?;
@@ -155,7 +169,7 @@ impl Source for WindowCapture {
         let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
         let texture: ID3D11Texture2D = unsafe { access.GetInterface()? };
         let time = frame.SystemRelativeTime()?.ticks();
-        self.held = Some(frame);
+        self.held.push_back((frame, false));
         Ok(Some(Frame {
             texture,
             width: size.Width as u32,
@@ -165,15 +179,27 @@ impl Source for WindowCapture {
     }
 
     fn release(&mut self) {
-        if let Some(frame) = self.held.take() {
-            let _ = frame.Close();
+        // Windows fills a buffer as soon as it is given back. If both came back at once, the next
+        // two frames would be close together instead of evenly apart. So the second one waits
+        // until the next step.
+        if self.limit == Limit::Pairs && self.held.len() == 2 {
+            if let Some((first, _)) = self.held.pop_front() {
+                let _ = first.Close();
+            }
+            self.held[0].1 = true;
+        } else {
+            self.give_back(false);
         }
+    }
+
+    fn holds_two(&self) -> bool {
+        self.limit == Limit::Pairs
     }
 }
 
 impl Drop for WindowCapture {
     fn drop(&mut self) {
-        self.release();
+        self.give_back(false);
         let _ = self.session.Close();
         let _ = self.pool.Close();
     }

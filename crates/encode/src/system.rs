@@ -361,8 +361,9 @@ impl System {
     fn encode(&mut self, index: usize, frame: u64) -> Result<bool> {
         self.listen(false)?;
         if self.events.is_some() {
-            // It asks for the next picture on a thread of its own, sometimes a moment late.
-            for _ in 0..4 {
+            // It asks for the next picture on a thread of its own, sometimes a moment late. Of two
+            // pictures in a row, the second may have to wait until the first is finished.
+            for _ in 0..(600 / self.fps).clamp(4, 10) {
                 if self.wanted > 0 {
                     break;
                 }
@@ -414,9 +415,10 @@ fn has_settings(data: &[u8]) -> bool {
 }
 
 impl Encoder for System {
-    fn acquire(&mut self) -> Result<Option<usize>> {
+    fn acquire(&mut self, beside: Option<usize>) -> Result<Option<usize>> {
         self.listen(false)?;
-        let free = |n: &usize| !self.busy.contains(n) && self.latest != Some(*n);
+        let taken = [self.latest, beside];
+        let free = |n: &usize| !self.busy.contains(n) && !taken.contains(&Some(*n));
         Ok((0..self.pictures.len()).find(free))
     }
 

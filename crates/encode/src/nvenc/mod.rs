@@ -197,15 +197,14 @@ impl<S: FnMut(Packet)> Nvenc<S> {
     }
 
     /// Finds a picture that is free to draw into, or `None` when the encoder is behind.
-    pub fn acquire(&mut self) -> Result<Option<usize>> {
+    pub fn acquire(&mut self, beside: Option<usize>) -> Result<Option<usize>> {
         self.collect(0)?;
         if self.outputs.iter().all(|output| output.busy) {
             return Ok(None);
         }
-        let latest = self.latest;
-        let Some(index) =
-            (0..self.inputs.len()).find(|&i| self.inputs[i].uses == 0 && Some(i) != latest)
-        else {
+        let taken = [self.latest, beside];
+        let free = |i: &usize| self.inputs[*i].uses == 0 && !taken.contains(&Some(*i));
+        let Some(index) = (0..self.inputs.len()).find(free) else {
             return Ok(None);
         };
         self.unmap(index)?;
@@ -296,8 +295,8 @@ impl<S: FnMut(Packet)> Nvenc<S> {
 }
 
 impl<S: FnMut(Packet)> Encoder for Nvenc<S> {
-    fn acquire(&mut self) -> Result<Option<usize>> {
-        self.acquire()
+    fn acquire(&mut self, beside: Option<usize>) -> Result<Option<usize>> {
+        self.acquire(beside)
     }
 
     fn picture(&self, index: usize) -> &Nv12Texture {
