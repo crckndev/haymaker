@@ -26,6 +26,7 @@ gpui_renderer_d3d11 = "=0.3.0"
 image.workspace = true
 icons.workspace = true
 library.workspace = true
+link.workspace = true
 media.workspace = true
 raw-window-handle = "0.6"
 serde_json.workspace = true

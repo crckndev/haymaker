@@ -159,3 +159,36 @@ pub fn scale_of(window: HWND) -> f32 {
     let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
     if dpi == 0 { 1. } else { dpi as f32 / 96. }
 }
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    impl Canvas {
+        /// The picture as it is, for tests that want to look at it.
+        pub fn pixels(&self) -> image::RgbaImage {
+            unsafe {
+                let (mut width, mut height) = (0, 0);
+                GdipGetImageWidth(self.bitmap.cast(), &mut width);
+                GdipGetImageHeight(self.bitmap.cast(), &mut height);
+                image::RgbaImage::from_fn(width, height, |x, y| {
+                    let mut color = 0;
+                    GdipBitmapGetPixel(self.bitmap, x as i32, y as i32, &mut color);
+                    let [a, r, g, b] = color.to_be_bytes();
+                    image::Rgba([r, g, b, a])
+                })
+            }
+        }
+    }
+
+    #[test]
+    fn draws_boxes_with_round_corners() {
+        let _painter = Painter::start();
+        let canvas = Canvas::new(40, 40);
+        canvas.round_box((0., 0., 40., 40.), 12., 0xffff_0000);
+        let picture = canvas.pixels();
+        assert_eq!(picture.get_pixel(20, 20).0, [255, 0, 0, 255]);
+        assert_eq!(picture.get_pixel(0, 0).0[3], 0, "corners are clear");
+        assert!(!canvas.icon().is_invalid());
+    }
+}

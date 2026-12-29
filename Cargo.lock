@@ -146,6 +146,7 @@ dependencies = [
  "icons",
  "image",
  "library",
+ "link",
  "media",
  "raw-window-handle",
  "serde_json",

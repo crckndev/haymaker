@@ -974,7 +974,7 @@ impl SettingsPage {
         let status = recorder::status(cx);
         let tile = |picture: &'static str, value: String, name: &'static str| {
             div()
-                .flex_1()
+                .w(px(246.))
                 .p(px(18.))
                 .rounded(theme::PANEL_CORNER)
                 .bg(theme::panel())
@@ -993,6 +993,7 @@ impl SettingsPage {
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .gap(px(12.))
                         .children(tiles.collect::<Vec<_>>()),
                 ),

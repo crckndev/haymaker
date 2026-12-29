@@ -59,24 +59,7 @@ impl Tray {
             return;
         }
         let side = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16);
-        let s = side as f32;
-        let canvas = Canvas::new(side, side);
-        canvas.round_box((0., 0., s, s), s / 2., 0xff17_181c);
-        canvas.round_box(
-            (s * 0.07, s * 0.07, s * 0.86, s * 0.86),
-            s / 2.,
-            0xfff4_f5f7,
-        );
-        canvas.round_box(
-            (s * 0.17, s * 0.17, s * 0.66, s * 0.66),
-            s / 2.,
-            0xff17_181c,
-        );
-        canvas.round_box(
-            (s * 0.3, s * 0.3, s * 0.4, s * 0.4),
-            s / 2.,
-            0xff00_0000 | color,
-        );
+        let canvas = draw(side, color);
         let icon = canvas.icon();
         let mut data = NOTIFYICONDATAW {
             uFlags: NIF_ICON | NIF_TIP,
@@ -138,12 +121,60 @@ impl Tray {
     }
 }
 
+/// A ring with a dot in the color of the state.
+fn draw(side: i32, color: u32) -> Canvas {
+    let s = side as f32;
+    let canvas = Canvas::new(side, side);
+    canvas.round_box((0., 0., s, s), s / 2., 0xff17_181c);
+    canvas.round_box(
+        (s * 0.07, s * 0.07, s * 0.86, s * 0.86),
+        s / 2.,
+        0xfff4_f5f7,
+    );
+    canvas.round_box(
+        (s * 0.17, s * 0.17, s * 0.66, s * 0.66),
+        s / 2.,
+        0xff17_181c,
+    );
+    canvas.round_box(
+        (s * 0.3, s * 0.3, s * 0.4, s * 0.4),
+        s / 2.,
+        0xff00_0000 | color,
+    );
+    canvas
+}
+
 impl Drop for Tray {
     fn drop(&mut self) {
         unsafe {
             let _ = Shell_NotifyIconW(NIM_DELETE, &Self::data(self.window));
             if !self.icon.is_invalid() {
                 let _ = DestroyIcon(self.icon);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::draw;
+    use crate::draw::Painter;
+
+    #[test]
+    fn shows_the_state_as_a_dot() {
+        let _painter = Painter::start();
+        for (name, color) in [
+            ("ready", 0x45_d483),
+            ("recording", 0xff_5257),
+            ("waiting", 0x8a_909c),
+        ] {
+            let picture = draw(32, color).pixels();
+            let [_, r, g, b] = u32::to_be_bytes(color);
+            assert_eq!(picture.get_pixel(16, 16).0, [r, g, b, 255]);
+            if let Some(folder) = std::env::var_os("OUT") {
+                picture
+                    .save(std::path::Path::new(&folder).join(format!("tray-{name}.png")))
+                    .unwrap();
             }
         }
     }

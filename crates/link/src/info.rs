@@ -49,7 +49,7 @@ pub struct ClipInfo {
     /// Relative to the library's folder.
     pub file: PathBuf,
     pub kind: Kind,
-    /// Short name of the game: "cs2", "r6", "fortnite", or its full name.
+    /// Short name of the game: "cs2", "siege", "fortnite", or its full name.
     pub game: String,
     pub title: String,
     pub detail: Option<String>,

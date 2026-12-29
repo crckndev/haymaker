@@ -45,7 +45,7 @@ impl Note {
             };
             let _ = GetMonitorInfoW(MonitorFromWindow(over, MONITOR_DEFAULTTOPRIMARY), &mut area);
             let scale = scale_of(over);
-            let picture = draw(look, scale);
+            let picture = draw(look, scale).to_gdi();
             let size = SIZE {
                 cx: (WIDTH * scale) as i32,
                 cy: (HEIGHT * scale) as i32,
@@ -171,7 +171,7 @@ impl Drop for Note {
     }
 }
 
-fn draw(look: &Look, scale: f32) -> HBITMAP {
+fn draw(look: &Look, scale: f32) -> Canvas {
     let canvas = Canvas::new((WIDTH * scale) as i32, (HEIGHT * scale) as i32);
     let s = |v: f32| v * scale;
     canvas.round_box((0., 0., s(WIDTH), s(HEIGHT)), s(14.), 0xff2e_3138);
@@ -216,5 +216,54 @@ fn draw(look: &Look, scale: f32) -> HBITMAP {
             (s(64.), s(33.), width, s(20.)),
         );
     }
-    canvas.to_gdi()
+    canvas
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::draw::Painter;
+
+    /// Leaves pictures in the folder `OUT`, if there is one.
+    #[test]
+    fn draws_notes() {
+        let _painter = Painter::start();
+        let look = |symbol, title: &str, text: &str, color| Look {
+            symbol,
+            title: title.into(),
+            text: text.into(),
+            color,
+        };
+        let looks = [
+            look(
+                "\u{e73e}",
+                "Clip saved",
+                "30 s of Counter-Strike 2",
+                0xff_d21f,
+            ),
+            look("\u{e7c8}", "Recording", "Ctrl+F9 stops it", 0xff_5257),
+            look("\u{e720}", "Microphone is off", "", 0xff_5257),
+            look("\u{e722}", "Screenshot saved", "1920×1080", 0xff_d21f),
+            look(
+                "\u{e783}",
+                "Nothing to save yet",
+                "A very long text that cannot possibly fit into a note this small",
+                0xff_5257,
+            ),
+        ];
+        for (index, look) in looks.iter().enumerate() {
+            let picture = draw(look, 2.).pixels();
+            assert_eq!(picture.dimensions(), (600, 132));
+            let bright = picture
+                .pixels()
+                .filter(|p| p.0[0] > 200 && p.0[1] > 200)
+                .count();
+            assert!(bright > 300, "note {index} shows its text");
+            if let Some(folder) = std::env::var_os("OUT") {
+                picture
+                    .save(std::path::Path::new(&folder).join(format!("note-{index}.png")))
+                    .unwrap();
+            }
+        }
+    }
 }

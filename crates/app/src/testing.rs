@@ -65,6 +65,11 @@ impl Test {
         }
     }
 
+    /// Whether this is a test at all.
+    pub fn is_test(&self) -> bool {
+        self.place != Place::Normal
+    }
+
     pub fn begin(&self, root: &Entity<Shell>, window: &mut Window, cx: &mut App) {
         if self.place == Place::Normal {
             return;

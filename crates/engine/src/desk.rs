@@ -558,15 +558,22 @@ impl Desk {
         self.held = None;
         self.timer_off(HOLD);
         let recording = &self.settings.recording;
-        self.save_clip(if long {
+        let seconds = if long {
             recording.long_clip
         } else {
             recording.clip
-        });
+        };
+        self.save_clip(seconds, true);
     }
 
-    fn save_clip(&mut self, seconds: u32) {
-        let key = self.settings.keys.clip.map(|k| k.to_string());
+    /// `by_key` is for the title: people remember better how they saved something.
+    fn save_clip(&mut self, seconds: u32, by_key: bool) {
+        let key = self
+            .settings
+            .keys
+            .clip
+            .filter(|_| by_key)
+            .map(|k| k.to_string());
         let title = key.map_or_else(|| "Saved clip".into(), |key| format!("Saved with {key}"));
         let Some((store, playing)) = self.running() else {
             return self.show(&Look {
@@ -1007,7 +1014,7 @@ impl Desk {
                 self.tell();
             }
             Request::Reload => self.reload(),
-            Request::SaveClip { seconds } => self.save_clip(seconds),
+            Request::SaveClip { seconds } => self.save_clip(seconds, false),
             Request::Bookmark => self.bookmark(),
             Request::StartRecording => self.start_recording(true),
             Request::StopRecording => self.stop_recording(),
@@ -1208,7 +1215,7 @@ impl Desk {
         lines.push(Line::Text(7, "Quit"));
         match tray.menu(&lines) {
             1 => self.open_window(&[]),
-            2 => self.save_clip(self.settings.recording.clip),
+            2 => self.save_clip(self.settings.recording.clip, false),
             3 if recording => self.stop_recording(),
             3 => self.start_recording(true),
             4 => self.pause(!self.paused),

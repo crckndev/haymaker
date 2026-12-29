@@ -40,6 +40,10 @@ struct Options {
     /// Where the clips and their list are, instead of the place from the settings.
     folder: Option<PathBuf>,
     settings: Option<PathBuf>,
+    /// The name of the recorder to connect to. Tests have one of their own.
+    pipe: Option<String>,
+    /// The page to open first.
+    page: Option<String>,
     /// Never open a sound device.
     silent: bool,
 }
@@ -57,6 +61,8 @@ fn main() {
         match arg.to_str() {
             Some("--silent") => options.silent = true,
             Some("--settings") => options.settings = args.next().map(Into::into),
+            Some("--pipe") => options.pipe = args.next().and_then(|name| name.into_string().ok()),
+            Some("--page") => options.page = args.next().and_then(|name| name.into_string().ok()),
             _ => options.folder = Some(arg.into()),
         }
     }
@@ -65,6 +71,21 @@ fn main() {
         let path = options
             .settings
             .unwrap_or_else(settings::Settings::default_path);
+        #[cfg(feature = "testing")]
+        let start = options.pipe.is_none() && !test.is_test();
+        #[cfg(not(feature = "testing"))]
+        let start = options.pipe.is_none();
+        if start || options.pipe.is_some() {
+            let pipe = options
+                .pipe
+                .clone()
+                .unwrap_or_else(|| recorder::PIPE.into());
+            cx.set_global(recorder::Reach {
+                pipe,
+                start,
+                settings: path.clone(),
+            });
+        }
         store::install(options.folder, path, cx);
         let still = !animations_wanted() || !store::prefs(cx).window.animations;
         theme::set_still(still);
@@ -90,6 +111,9 @@ fn main() {
         let normal = test.adjust(normal, cx);
         let opened = cx.open_window(normal, move |window, cx| {
             let root = cx.new(|cx| Shell::new(options.silent, window, cx));
+            if options.page.as_deref() == Some("settings") {
+                shell::go(shell::Place::Settings, window, cx);
+            }
             #[cfg(feature = "testing")]
             test.begin(&root, window, cx);
             root

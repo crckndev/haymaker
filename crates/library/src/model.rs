@@ -45,7 +45,8 @@ impl Game {
         }
     }
 
-    pub(crate) fn from_key(key: &str) -> Self {
+    /// The other way round. Anything unknown is the name of a game.
+    pub fn from_key(key: &str) -> Self {
         match key {
             "cs2" => Self::CounterStrike2,
             "siege" => Self::RainbowSixSiege,

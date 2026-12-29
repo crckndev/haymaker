@@ -36,7 +36,7 @@ pub fn install(folder: Option<PathBuf>, path: PathBuf, cx: &mut App) {
     crate::theme::set_accent(all.window.accent);
     let folder = folder
         .or(all.storage.folder.clone())
-        .unwrap_or_else(usual_folder);
+        .unwrap_or_else(|| all.storage.folder());
     let library = std::fs::create_dir_all(&folder)
         .ok()
         .and_then(|()| Library::open(&folder).ok());
@@ -58,11 +58,6 @@ pub fn install(folder: Option<PathBuf>, path: PathBuf, cx: &mut App) {
         saving: None,
     });
     cx.set_global(Shared { store, prefs });
-}
-
-fn usual_folder() -> PathBuf {
-    let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
-    home.unwrap_or_default().join("Videos").join("Clips")
 }
 
 pub fn store(cx: &App) -> Entity<Store> {
@@ -207,7 +202,8 @@ impl Store {
             }
             let clip = trashed.clip;
             let previews = media::Preview::for_clip(&clip.file);
-            for file in [&previews.poster, &previews.strip, &previews.waves] {
+            let about = link::ClipInfo::beside(&clip.file);
+            for file in [&previews.poster, &previews.strip, &previews.waves, &about] {
                 let _ = std::fs::remove_file(file);
             }
             if std::fs::remove_file(&clip.file).is_ok() || !clip.file.exists() {
@@ -352,6 +348,86 @@ impl Store {
     pub fn remove_export(&mut self, export: i64, cx: &mut Context<Self>) {
         self.write(cx, |l| l.remove_export(export));
         self.reload(cx);
+    }
+
+    /// Adds finished clips of the recorder. What is there already only gets news about its match.
+    /// Returns how many were new.
+    pub fn add_clips(&mut self, clips: &[link::ClipInfo], cx: &mut Context<Self>) -> usize {
+        let folder = self.folder().map(PathBuf::from).unwrap_or_default();
+        let mut added = 0;
+        for info in clips {
+            let bytes = std::fs::metadata(folder.join(&info.file)).map_or(0, |file| file.len());
+            let new = crate::recorder::with_description(info, bytes, |found, clip| {
+                self.write(cx, |l| {
+                    let play = l.match_of_session(found)?;
+                    let new = !l.has_file(clip.file)?;
+                    if new {
+                        l.add_clip(play, clip)?;
+                    }
+                    Ok(new)
+                })
+            });
+            added += usize::from(new == Some(true));
+        }
+        self.reload(cx);
+        added
+    }
+
+    /// Keeps the folder below a size: first the trash goes, oldest first, then the oldest clips
+    /// that nobody marked as worth keeping.
+    pub fn make_room(&mut self, limit: u64, cx: &mut Context<Self>) {
+        let trash: u64 = self.trashed.iter().map(|t| t.clip.bytes).sum();
+        let mut over = (self.bytes() + trash).saturating_sub(limit);
+        if over == 0 {
+            return;
+        }
+        let mut waiting: Vec<(i64, u64)> = self
+            .trashed
+            .iter()
+            .map(|t| (t.since, t.clip.bytes))
+            .collect();
+        waiting.sort_unstable();
+        let mut until = i64::MIN;
+        for (since, bytes) in waiting {
+            if over == 0 {
+                break;
+            }
+            (until, over) = (since, over.saturating_sub(bytes));
+        }
+        if until > i64::MIN {
+            self.empty_trash(until, cx);
+        }
+        let kept: std::collections::HashSet<i64> = self
+            .albums
+            .iter()
+            .flat_map(|a| a.clips.iter().copied())
+            .collect();
+        let mut old: Vec<(i64, i64, u64)> = self
+            .clips()
+            .filter(|(_, c)| !c.favorite && c.tags.is_empty() && !kept.contains(&c.id))
+            .map(|(_, c)| (c.created, c.id, c.bytes))
+            .collect();
+        old.sort_unstable();
+        let mut gone = Vec::new();
+        for (_, id, bytes) in old {
+            if over == 0 {
+                break;
+            }
+            gone.push(id);
+            over = over.saturating_sub(bytes);
+        }
+        if !gone.is_empty() {
+            let now = unix_time();
+            for &clip in &gone {
+                self.write(cx, |l| l.trash(clip, now));
+            }
+            self.reload(cx);
+            let text = format!(
+                "The folder is full. {} moved to the trash",
+                crate::format::count(gone.len(), "old clip")
+            );
+            cx.defer(move |cx| overlay::note("hard-drives-fill", text, cx));
+        }
     }
 
     /// Takes a new clip into the library, unless its file is there already.

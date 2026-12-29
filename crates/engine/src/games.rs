@@ -14,7 +14,7 @@ pub struct Game {
     pub process: u32,
     /// File name of the program.
     pub program: String,
-    /// "cs2", "r6" and "fortnite" for the games with clips of their own, or the full name.
+    /// "cs2", "siege" and "fortnite" for the games with clips of their own, or the full name.
     pub key: String,
     pub name: String,
 }
@@ -175,7 +175,7 @@ const OTHERS: &[&str] = &[
 fn key_of(name: &str) -> &str {
     match name {
         "Counter-Strike 2" => "cs2",
-        "Rainbow Six Siege" => "r6",
+        "Rainbow Six Siege" => "siege",
         "Fortnite" => "fortnite",
         other => other,
     }
@@ -291,7 +291,7 @@ mod tests {
         );
         assert_eq!(
             name(r"C:\Games\RainbowSix.exe", "", &[]).as_deref(),
-            Some("r6")
+            Some("siege")
         );
         assert_eq!(
             name(

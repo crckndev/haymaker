@@ -184,6 +184,8 @@ impl Shell {
             .map(|(_, c)| c.file.clone());
         crate::graphics::prepare(newest, cx);
         recorder::connect(cx);
+        cx.observe(&recorder::recorder(cx), |_, _, cx| cx.notify())
+            .detach();
         Self {
             place: Place::Home,
             since: Instant::now(),
