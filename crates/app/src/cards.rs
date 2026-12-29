@@ -2,6 +2,7 @@
 
 use crate::controls::{Button, badge, icon};
 use crate::graphics::{self, Hovered};
+use crate::motion::{self, LIVELY, scaled};
 use crate::overlay::{self, Entry};
 use crate::pictures::{self, Kind as Loaded, strip_frame};
 use crate::shell::{self, Place};
@@ -216,6 +217,8 @@ pub fn pips(clip: &Clip) -> Option<Div> {
 /// How a card behaves in the list it is part of.
 #[derive(Clone, Default)]
 pub struct Options {
+    /// The list, if the same clip can be in several at once.
+    pub scope: &'static str,
     /// The clips to page through in the player.
     pub list: Rc<Vec<i64>>,
     /// Chosen with the keyboard.
@@ -243,11 +246,18 @@ pub fn clip_card(
         (width * scale).round() as u32,
         (height * scale).round() as u32,
     );
-    let hover = graphics::hovered(id, cx);
+    let own_id = ElementId::from((ElementId::from(options.scope), id.to_string()));
+    let touch = motion::touch(&own_id, window, cx);
+    let (warm, press) = (touch.hover, touch.press);
+    let hover = graphics::hovered(id, cx).filter(|_| touch.over);
     let place: Rc<Cell<Bounds<Pixels>>> = Rc::default();
     let picture = picture(clip, (width, height), hover.as_ref(), view, window, cx);
     let measure = place.clone();
-    let (over, picking) = (hover.is_some(), options.ticked.is_some());
+    // It comes closer under the mouse, and gives way when it is pressed.
+    let grown = 4. * warm - 4.5 * press;
+    let liked = ElementId::from((own_id.clone(), "liked"));
+    let liked = motion::follow(liked, f32::from(clip.favorite), LIVELY, window, cx);
+    let (over, picking) = (warm > 0.02, options.ticked.is_some());
     let ticked = options.ticked == Some(true);
     let ring = (options.chosen || ticked).then(|| {
         let color = if ticked {
@@ -278,7 +288,11 @@ pub fn clip_card(
             .rounded(theme::CONTROL_CORNER)
             .bg(theme::shade())
             .hover(|s| s.bg(black()))
-            .child(icon(name, 16., color))
+            .when(!clip.favorite, |s| s.opacity(warm))
+            .child(scaled(
+                icon(name, 16., color),
+                if clip.favorite { 0.3 + 0.7 * liked } else { 1. },
+            ))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 store(cx).update(cx, |s, cx| s.toggle_favorite(id, cx));
@@ -297,6 +311,7 @@ pub fn clip_card(
             } else {
                 theme::shade()
             })
+            .when(!picking, |s| s.opacity(warm))
             .child(if ticked {
                 icon("check-bold", 16., theme::on_accent())
             } else {
@@ -362,15 +377,32 @@ pub fn clip_card(
                 .size_full(),
         )
         .children(ring)
-        .child(picture)
-        .child(shade_edges())
         .child(
             div()
                 .absolute()
-                .size_full()
+                .inset(px(-grown))
                 .rounded(theme::CARD_CORNER)
-                .overflow_hidden()
-                .children(line),
+                .when(warm > 0.01, |s| s.shadow(theme::lift(warm)))
+                .child(picture)
+                .child(shade_edges())
+                .child(
+                    div()
+                        .absolute()
+                        .size_full()
+                        .rounded(theme::CARD_CORNER)
+                        .overflow_hidden()
+                        .children(line),
+                )
+                .when(warm > 0.01, |s| {
+                    s.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(theme::CARD_CORNER)
+                            .border_2()
+                            .border_color(theme::accent().opacity(0.9 * warm)),
+                    )
+                }),
         )
         .child(top)
         .child(bottom)
@@ -390,6 +422,9 @@ pub fn clip_card(
     let details = about(found, clip);
     let buttons = over.then(|| {
         div()
+            .relative()
+            .left(px(10. * (1. - warm)))
+            .opacity(warm)
             .flex()
             .gap(px(2.))
             .when(clip.kind != Kind::Screenshot, |s| {
@@ -420,8 +455,9 @@ pub fn clip_card(
             )
     });
     let dragged = Dragged::new(clip);
-    div()
-        .id(("clip", id as u64))
+    let feels = touch.clone();
+    let whole = div()
+        .id(own_id)
         .role(Role::Button)
         .aria_label(format!("{}, {}", clip.title, about(found, clip)))
         .w(px(width))
@@ -445,6 +481,7 @@ pub fn clip_card(
                 .children(buttons),
         )
         .on_hover(move |inside, _, cx| {
+            feels.hovering(*inside, cx);
             if *inside {
                 graphics::enter(&own, size, view, cx);
             } else {
@@ -463,7 +500,8 @@ pub fn clip_card(
         .on_mouse_down(MouseButton::Right, move |event, window, cx| {
             menu(event.position, window, cx);
         })
-        .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+        .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()));
+    touch.attach_press(whole)
 }
 
 /// A clip on its way to an album or into the editor. It never leaves the window as it is: the file
@@ -546,7 +584,9 @@ fn picture(
     }
     let poster = pictures::cover(Loaded::Whole, &poster(clip), corner, place, window, cx);
     let video = hover.and_then(|hover| hover.video.clone());
+    // As large as the card is right now, which grows a little under the mouse.
     poster
         .absolute()
+        .size_full()
         .children(video.map(|image| pictures::paint(image, 0, corner)))
 }

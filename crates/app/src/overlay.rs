@@ -1,12 +1,13 @@
 //! Things that appear above the page: menus, dialogs, small panels, and short notes.
 
 use crate::controls::{Button, icon};
+use crate::motion::{self, LIVELY, scaled};
 use crate::text_field::{Done, TextField};
 use crate::theme;
 use gpui::prelude::*;
 use gpui::*;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -71,7 +72,7 @@ struct Menu {
     width: f32,
     entries: Vec<Entry>,
     chosen: Option<usize>,
-    since: Instant,
+    since: f64,
 }
 
 struct Note {
@@ -79,7 +80,7 @@ struct Note {
     icon: &'static str,
     text: SharedString,
     action: Option<(SharedString, Act)>,
-    since: Instant,
+    since: f64,
 }
 
 /// A panel attached to a control, with any content.
@@ -87,12 +88,26 @@ struct Panel {
     at: Point<Pixels>,
     corner: Anchor,
     view: AnyView,
-    since: Instant,
+    since: f64,
 }
 
 struct Dialog {
     view: AnyView,
-    since: Instant,
+    since: f64,
+}
+
+enum Layer {
+    Menu(Menu),
+    Panel(Panel),
+    Dialog(Dialog),
+    /// A note, and how far above the lowest one it was.
+    Note(Note, f32),
+}
+
+/// Something that was closed a moment ago, and is still fading away.
+struct Leaving {
+    layer: Layer,
+    since: f64,
 }
 
 /// Everything above the pages. The shell draws it last.
@@ -101,6 +116,7 @@ pub struct Overlay {
     panel: Option<Panel>,
     dialogs: Vec<Dialog>,
     notes: Vec<Note>,
+    leaving: Vec<Leaving>,
     next_note: u64,
     focus: FocusHandle,
     /// Gets the focus back once nothing is open.
@@ -118,6 +134,7 @@ pub fn install(font: &'static str, cx: &mut App) -> Entity<Overlay> {
         panel: None,
         dialogs: Vec::new(),
         notes: Vec::new(),
+        leaving: Vec::new(),
         next_note: 0,
         focus: cx.focus_handle(),
         before: None,
@@ -164,7 +181,7 @@ fn open_menu(
             width,
             entries,
             chosen,
-            since: Instant::now(),
+            since: motion::now(),
         });
         window.focus(&overlay.focus, cx);
     });
@@ -180,7 +197,7 @@ pub fn panel_below(place: Bounds<Pixels>, view: AnyView, window: &mut Window, cx
             at,
             corner: Anchor::TopLeft,
             view,
-            since: Instant::now(),
+            since: motion::now(),
         });
         window.focus(&overlay.focus, cx);
     });
@@ -192,7 +209,7 @@ pub fn dialog(view: AnyView, window: &mut Window, cx: &mut App) {
         overlay.before = overlay.before.take().or(before);
         overlay.dialogs.push(Dialog {
             view,
-            since: Instant::now(),
+            since: motion::now(),
         });
         window.focus(&overlay.focus, cx);
     });
@@ -202,9 +219,12 @@ pub fn dialog(view: AnyView, window: &mut Window, cx: &mut App) {
 pub fn close(window: &mut Window, cx: &mut App) -> bool {
     let mut closed = false;
     with(cx, |overlay, cx| {
-        closed = overlay.menu.take().is_some()
-            || overlay.panel.take().is_some()
-            || overlay.dialogs.pop().is_some();
+        let menu = overlay.menu.take().map(Layer::Menu);
+        let panel = || overlay.panel.take().map(Layer::Panel);
+        let top = menu.or_else(panel);
+        let top = top.or_else(|| overlay.dialogs.pop().map(Layer::Dialog));
+        closed = top.is_some();
+        overlay.leaving.extend(top.map(Leaving::new));
         if !overlay.is_open()
             && let Some(before) = overlay.before.take().filter(|_| closed)
         {
@@ -244,16 +264,17 @@ fn add_note(
             icon,
             text,
             action,
-            since: Instant::now(),
+            since: motion::now(),
         });
         if overlay.notes.len() > 3 {
-            overlay.notes.remove(0);
+            let oldest = overlay.notes[0].id;
+            overlay.drop_note(oldest);
         }
         let timer = cx.background_executor().timer(Duration::from_secs(6));
         cx.spawn(async move |overlay, cx| {
             timer.await;
             let _ = overlay.update(cx, |overlay, cx| {
-                overlay.notes.retain(|note| note.id != id);
+                overlay.drop_note(id);
                 cx.notify();
             });
         })
@@ -438,11 +459,38 @@ impl Render for Warning {
     }
 }
 
-const OPEN: Duration = Duration::from_millis(130);
+/// Seconds until something is there, and until it is gone.
+const OPEN: f64 = 0.26;
+const GONE: f64 = 0.15;
+/// From one note to the next.
+const NOTE: f32 = 52.;
+
+impl Leaving {
+    fn new(layer: Layer) -> Self {
+        Self {
+            layer,
+            since: motion::now(),
+        }
+    }
+
+    /// How much of it is still there.
+    fn rest(&self) -> f32 {
+        let part = ((motion::now() - self.since) / GONE).clamp(0., 1.) as f32;
+        if theme::is_still() { 0. } else { 1. - part }
+    }
+}
 
 impl Overlay {
     pub fn is_open(&self) -> bool {
         self.menu.is_some() || self.panel.is_some() || !self.dialogs.is_empty()
+    }
+
+    fn drop_note(&mut self, id: u64) {
+        if let Some(index) = self.notes.iter().position(|note| note.id == id) {
+            let above = (self.notes.len() - 1 - index) as f32 * NOTE;
+            let note = self.notes.remove(index);
+            self.leaving.push(Leaving::new(Layer::Note(note, above)));
+        }
     }
 
     fn run(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -484,10 +532,31 @@ impl Overlay {
         cx.notify();
     }
 
-    fn menu_box(&self, menu: &Menu, shown: f32, cx: &mut Context<Self>) -> impl IntoElement {
+    /// A menu that is leaving no longer reacts to anything.
+    fn menu_box(
+        &self,
+        menu: &Menu,
+        leaving: Option<f32>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let live = leaving.is_none();
+        let shown = leaving.unwrap_or_else(|| motion::progress(menu.since, OPEN));
+        let slide = motion::slide(("menu", live as usize), window, cx);
+        let marked = menu.chosen.filter(|_| live);
+        let highlight = slide.highlight(marked, |place, strength, window| {
+            let color = theme::control_hover().opacity(strength);
+            window.paint_quad(fill(place, color).corner_radii(theme::SMALL_CORNER));
+        });
         let pictures = menu.entries.iter().any(|entry| entry.icon.is_some());
         let checks = menu.entries.iter().any(|entry| entry.checked);
         let entries = menu.entries.iter().enumerate().map(|(index, entry)| {
+            // One line after the other.
+            let part = match leaving {
+                None => motion::progress(menu.since + 0.018 * index.min(12) as f64, OPEN),
+                Some(_) => 1.,
+            };
+            let shift = px(-10. * (1. - part));
             if entry.act.is_none() {
                 return if entry.label.is_empty() {
                     div()
@@ -513,10 +582,14 @@ impl Overlay {
             } else {
                 theme::text()
             };
+            let on = marked == Some(index);
             div()
                 .id(("entry", index))
                 .role(Role::MenuItem)
                 .aria_label(entry.label.clone())
+                .relative()
+                .left(shift)
+                .opacity(part)
                 .h(px(32.))
                 .px(px(10.))
                 .flex()
@@ -525,14 +598,13 @@ impl Overlay {
                 .rounded(theme::SMALL_CORNER)
                 .text_color(color)
                 .cursor_pointer()
-                .when(menu.chosen == Some(index), |s| s.bg(theme::control_hover()))
-                .hover(|s| s.bg(theme::control_hover()))
+                .child(slide.mark(index))
                 .when(pictures, |s| {
                     let name = entry.icon.clone().unwrap_or_default();
                     s.child(icon(
                         name,
                         16.,
-                        if entry.danger {
+                        if entry.danger || on {
                             color
                         } else {
                             theme::text_muted()
@@ -549,13 +621,26 @@ impl Overlay {
                 .when(checks && entry.checked, |s| {
                     s.child(icon("check-bold", 14., theme::accent()))
                 })
-                .on_click(cx.listener(move |overlay, _, window, cx| overlay.run(index, window, cx)))
+                .when(live, |s| {
+                    s.on_hover(cx.listener(move |overlay, over, _, cx| {
+                        if let Some(menu) = &mut overlay.menu {
+                            let own = menu.chosen == Some(index);
+                            if *over || own {
+                                menu.chosen = over.then_some(index);
+                                cx.notify();
+                            }
+                        }
+                    }))
+                    .on_click(
+                        cx.listener(move |overlay, _, window, cx| overlay.run(index, window, cx)),
+                    )
+                })
                 .into_any_element()
         });
         let entries = entries.collect::<Vec<_>>();
         let tall = entries.len() > 12;
         anchored()
-            .position(menu.at + point(px(0.), px(-6. * (1. - shown))))
+            .position(menu.at + point(px(0.), px(-12. * (1. - shown))))
             .anchor(menu.corner)
             .snap_to_window_with_margin(px(8.))
             .child(
@@ -572,113 +657,175 @@ impl Overlay {
                     .opacity(shown)
                     .occlude()
                     .when(tall, |s| s.max_h(px(400.)).overflow_y_scroll())
-                    .children(entries),
+                    .child(div().relative().child(highlight).children(entries)),
             )
+    }
+}
+
+impl Overlay {
+    fn note_box(
+        &self,
+        note: &Note,
+        above: f32,
+        leaving: Option<f32>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let id = note.id as usize;
+        let shown = leaving.unwrap_or_else(|| motion::progress(note.since, 0.3));
+        // Notes move up when a new one comes, and down when one goes.
+        let at = match leaving {
+            Some(rest) => above - 16. * (1. - rest),
+            None => motion::follow_from(("note", id), above - 40., above, LIVELY, window, cx),
+        };
+        let pop = motion::follow_from(("note icon", id), 0.3, 1., LIVELY, window, cx);
+        let action = note.action.clone().map(|(label, act)| {
+            let id = note.id;
+            Button::new(("note", id as usize), label)
+                .small()
+                .on_click(cx.listener(move |overlay, _, window, cx| {
+                    overlay.drop_note(id);
+                    cx.notify();
+                    let act = act.clone();
+                    window.defer(cx, move |window, cx| act(window, cx));
+                }))
+        });
+        let line = div()
+            .h(px(44.))
+            .pl(px(14.))
+            .pr(px(if action.is_some() { 8. } else { 18. }))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .rounded(px(12.))
+            .bg(theme::control())
+            .border_1()
+            .border_color(theme::line_strong())
+            .shadow(theme::shadow())
+            .occlude()
+            .opacity(shown)
+            .child(scaled(icon(note.icon, 18., theme::accent()), pop))
+            .child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(note.text.clone()),
+            )
+            .children(action);
+        div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom(px(at))
+            .flex()
+            .justify_center()
+            .child(line)
     }
 }
 
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut moving = false;
-        let mut shown = |since: Instant, length: Duration| {
-            let shown = theme::progress(since, length);
+        self.leaving.retain(|leaving| leaving.rest() > 0.);
+        let mut moving = !self.leaving.is_empty();
+        let mut shown = |since: f64, length: f64| {
+            let shown = motion::progress(since, length);
             moving |= shown < 1.;
             shown
         };
-        let behind = |dim: f32| {
-            div()
-                .absolute()
-                .size_full()
-                .bg(black().opacity(0.6 * dim))
-                .occlude()
-                .on_any_mouse_down(|_, window, cx| {
+        let behind = |dim: f32, live: bool| {
+            let whole = div().absolute().size_full().bg(black().opacity(0.62 * dim));
+            whole.when(live, |s| {
+                s.occlude().on_any_mouse_down(|_, window, cx| {
                     cx.stop_propagation();
                     close(window, cx);
                 })
+            })
         };
-        let dialogs = self.dialogs.iter().map(|dialog| {
-            let shown = shown(dialog.since, Duration::from_millis(180));
-            div().absolute().size_full().child(behind(shown)).child(
-                div()
-                    .absolute()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .pt(px(14. * (1. - shown)))
-                    .child(div().occlude().opacity(shown).child(dialog.view.clone())),
-            )
-        });
-        let dialogs = dialogs.collect::<Vec<_>>();
-        let panel = self.panel.as_ref().map(|panel| {
-            let shown = shown(panel.since, OPEN);
-            div().absolute().size_full().child(behind(0.)).child(
-                anchored()
-                    .position(panel.at + point(px(0.), px(-6. * (1. - shown))))
-                    .anchor(panel.corner)
-                    .snap_to_window_with_margin(px(8.))
-                    .child(div().occlude().opacity(shown).child(panel.view.clone())),
-            )
-        });
-        let menu = self.menu.as_ref().map(|menu| {
-            let shown = shown(menu.since, OPEN);
-            let menu = self.menu_box(menu, shown, cx);
-            div().absolute().size_full().child(behind(0.)).child(menu)
-        });
-        let notes = self.notes.iter().map(|note| {
-            let shown = shown(note.since, Duration::from_millis(220));
-            let action = note.action.clone().map(|(label, act)| {
-                let id = note.id;
-                Button::new(("note", id as usize), label)
-                    .small()
-                    .on_click(cx.listener(move |overlay, _, window, cx| {
-                        overlay.notes.retain(|note| note.id != id);
-                        cx.notify();
-                        let act = act.clone();
-                        window.defer(cx, move |window, cx| act(window, cx));
-                    }))
-            });
+        // Whatever is leaving must not be clicked a second time.
+        let cover = || div().absolute().inset_0().occlude();
+        let middle = |dialog: AnyElement, below: f32| {
             div()
-                .mt(px(8.))
-                .h(px(44.))
-                .pl(px(14.))
-                .pr(px(if action.is_some() { 8. } else { 18. }))
+                .absolute()
+                .size_full()
                 .flex()
                 .items_center()
-                .gap(px(10.))
-                .rounded(px(12.))
-                .bg(theme::control())
-                .border_1()
-                .border_color(theme::line_strong())
-                .shadow(theme::shadow())
-                .occlude()
-                .opacity(shown)
-                .top(px(10. * (1. - shown)))
-                .child(icon(note.icon, 18., theme::accent()))
-                .child(
-                    div()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(note.text.clone()),
-                )
-                .children(action)
-        });
-        let notes = notes.collect::<Vec<_>>();
+                .justify_center()
+                .child(div().relative().top(px(below)).child(dialog))
+        };
+        let mut layers: Vec<AnyElement> = Vec::new();
+        for (index, dialog) in self.dialogs.iter().enumerate() {
+            let shown = shown(dialog.since, OPEN);
+            let below = motion::follow_from(("dialog", index), 34., 0., LIVELY, window, cx);
+            let view = div().occlude().opacity(shown).child(dialog.view.clone());
+            let whole = div().absolute().size_full().child(behind(shown, true));
+            let whole = whole.child(middle(view.into_any_element(), below));
+            layers.push(whole.into_any_element());
+        }
+        for leaving in &self.leaving {
+            if let Layer::Dialog(dialog) = &leaving.layer {
+                let rest = leaving.rest();
+                let view = div().relative().opacity(rest).child(dialog.view.clone());
+                let view = view.child(cover()).into_any_element();
+                let whole = div().absolute().size_full().child(behind(rest, false));
+                let whole = whole.child(middle(view, 14. * (1. - rest)));
+                layers.push(whole.into_any_element());
+            }
+        }
+        let panel_box = |panel: &Panel, shown: f32, live: bool| {
+            let view = div().relative().occlude().opacity(shown);
+            let view = view.child(panel.view.clone());
+            anchored()
+                .position(panel.at + point(px(0.), px(-12. * (1. - shown))))
+                .anchor(panel.corner)
+                .snap_to_window_with_margin(px(8.))
+                .child(view.when(!live, |s| s.child(cover())))
+        };
+        if let Some(panel) = &self.panel {
+            let shown = shown(panel.since, OPEN);
+            let whole = div().absolute().size_full().child(behind(0., true));
+            let whole = whole.child(panel_box(panel, shown, true));
+            layers.push(whole.into_any_element());
+        }
+        if let Some(menu) = &self.menu {
+            // Its last line comes a little later than the menu itself.
+            shown(menu.since, OPEN + 0.24);
+            let menu = self.menu_box(menu, None, window, cx);
+            let whole = div().absolute().size_full().child(behind(0., true));
+            layers.push(whole.child(menu).into_any_element());
+        }
+        for leaving in &self.leaving {
+            let rest = leaving.rest();
+            let layer = match &leaving.layer {
+                Layer::Panel(panel) => panel_box(panel, rest, false).into_any_element(),
+                Layer::Menu(menu) => self
+                    .menu_box(menu, Some(rest), window, cx)
+                    .into_any_element(),
+                _ => continue,
+            };
+            layers.push(layer);
+        }
+        let count = self.notes.len();
+        let mut notes = Vec::new();
+        for (index, note) in self.notes.iter().enumerate() {
+            shown(note.since, 0.3);
+            let above = (count - 1 - index) as f32 * NOTE;
+            notes.push(self.note_box(note, above, None, window, cx));
+        }
+        for leaving in &self.leaving {
+            if let Layer::Note(note, above) = &leaving.layer {
+                notes.push(self.note_box(note, *above, Some(leaving.rest()), window, cx));
+            }
+        }
         let open = self.is_open();
         let layer = div()
             .absolute()
             .size_full()
-            .children(dialogs)
-            .children(panel)
-            .children(menu)
+            .children(layers)
             .child(
                 div()
                     .absolute()
                     .left_0()
                     .right_0()
                     .bottom(px(24.))
-                    .flex()
-                    .flex_col()
-                    .items_center()
                     .children(notes),
             )
             .when(open, |s| {

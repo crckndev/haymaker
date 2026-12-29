@@ -5,18 +5,18 @@ use crate::controls::{Button, icon, keycap, ring};
 use crate::edits::EditsPage;
 use crate::home::HomePage;
 use crate::library_page::LibraryPage;
+use crate::motion::{self, LIVELY, SLOW, SMOOTH, scaled};
 use crate::overlay::{self, Overlay};
 use crate::settings_page::SettingsPage;
 use crate::stats::StatsPage;
 use crate::store::{prefs, prefs_entity, store};
 use crate::text_field::{Changed, Done, Leave, TextField};
 use crate::viewer::Viewer;
-use crate::{editor, exports, format, panel, pictures, recorder, theme, welcome};
+use crate::{editor, exports, format, panel, pictures, place, recorder, theme, welcome};
 use gpui::prelude::*;
 use gpui::*;
 use serde::{Deserialize, Serialize};
 use std::rc::Rc;
-use std::time::Instant;
 
 actions!(
     window,
@@ -62,6 +62,19 @@ pub enum Place {
 impl Place {
     pub fn clip(id: i64) -> Self {
         Self::Clip(id, Rc::default())
+    }
+
+    /// Its line on the rail. Places that are deeper inside come after all of them.
+    fn line(&self) -> usize {
+        match self {
+            Self::Home => 0,
+            Self::Library => 1,
+            Self::Albums => 2,
+            Self::Edits => 3,
+            Self::Stats => 4,
+            Self::Settings => 5,
+            Self::Album(_) | Self::Clip(..) | Self::Editor(_) => 6,
+        }
     }
 }
 
@@ -208,7 +221,13 @@ fn with(
 
 pub struct Shell {
     place: Place,
-    since: Instant,
+    /// When this place was entered, on the clock for movements.
+    since: f64,
+    begun: bool,
+    /// The side that the page comes from.
+    from: (f32, f32),
+    /// The page that was there before, while it fades away.
+    before: Option<Place>,
     past: Vec<Place>,
     future: Vec<Place>,
     pub search: Entity<TextField>,
@@ -277,6 +296,7 @@ impl Shell {
             .map(|(_, c)| c.file.clone());
         crate::graphics::prepare(newest, cx);
         recorder::connect(cx);
+        place::watch(window, cx);
         cx.observe(&recorder::recorder(cx), |_, _, cx| cx.notify())
             .detach();
         if prefs_entity(cx).read(cx).fresh {
@@ -284,7 +304,10 @@ impl Shell {
         }
         Self {
             place: Place::Home,
-            since: Instant::now(),
+            since: motion::now(),
+            begun: false,
+            from: (0., 26.),
+            before: None,
             past: Vec::new(),
             future: Vec::new(),
             search,
@@ -362,9 +385,39 @@ impl Shell {
             }
             _ => self.viewer = self.closed_viewer(cx),
         }
-        self.place = place;
-        self.since = Instant::now();
+        // Pages come from where they are on the rail, and from the right if they are inside of
+        // the one before.
+        let (old, new) = (self.place.line(), place.line());
+        let from = match (old == 6, new == 6) {
+            (_, true) => (34., 0.),
+            (true, false) => (-34., 0.),
+            _ if new < old => (0., -28.),
+            _ => (0., 28.),
+        };
+        self.before = Some(std::mem::replace(&mut self.place, place));
+        self.arrive(from, cx);
         cx.notify();
+    }
+
+    fn arrive(&mut self, from: (f32, f32), cx: &mut Context<Self>) {
+        (self.since, self.from) = (motion::now(), from);
+        let page = self
+            .page(&self.place)
+            .map_or(cx.entity_id(), |page| page.entity_id());
+        motion::enter(page, from, cx);
+    }
+
+    /// The page of a place, unless it is a clip or an edit.
+    fn page(&self, place: &Place) -> Option<AnyView> {
+        Some(match place {
+            Place::Home => self.home.clone().into(),
+            Place::Library => self.library.clone().into(),
+            Place::Albums | Place::Album(_) => self.albums.clone().into(),
+            Place::Edits => self.edits.clone().into(),
+            Place::Stats => self.stats.clone().into(),
+            Place::Settings => self.settings.clone().into(),
+            Place::Clip(..) | Place::Editor(_) => return None,
+        })
     }
 
     fn closed_viewer(&mut self, cx: &mut Context<Self>) -> Option<Entity<Viewer>> {
@@ -406,28 +459,39 @@ impl Shell {
         }
     }
 
-    fn rail(&self, cx: &mut Context<Self>) -> Div {
-        let space = self.space(cx);
+    fn rail(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let space = self.space(window, cx);
         let here = match self.place {
             Place::Clip(..) => self.past.last().cloned().unwrap_or(Place::Library),
             Place::Album(_) => Place::Albums,
             ref place => place.clone(),
         };
-        let item = |place: Place, name: &'static str, picture: &'static str| {
-            let on = here == place || matches!((&here, &place), (Place::Album(_), Place::Albums));
-            let color = if on {
-                theme::text()
-            } else {
-                theme::text_muted()
-            };
+        let slide = motion::slide("rail", window, cx);
+        let highlight = slide.highlight(Some(here.line()), |place, strength, window| {
+            let back = theme::control().opacity(strength);
+            window.paint_quad(fill(place, back).corner_radii(px(12.)));
+            let bar = Bounds::new(
+                point(place.left() - px(8.), place.top() + px(17.)),
+                size(px(3.), place.size.height - px(34.)),
+            );
+            let bar = fill(bar, theme::accent().opacity(strength));
+            window.paint_quad(bar.corner_radii(px(1.5)));
+        });
+        let mut item = |place: Place, name: &'static str, picture: &'static str| {
+            let on = here == place;
+            let touch = motion::touch(&name.into(), window, cx);
+            let (hover, press) = (touch.hover, touch.press);
+            let chosen = motion::follow((name, 1usize), f32::from(on), LIVELY, window, cx);
+            let part = chosen.clamp(0., 1.).max(hover);
+            let color = theme::mix(theme::text_muted(), theme::text(), part);
             let picture = if on {
                 format!("{picture}-fill")
             } else {
                 picture.to_owned()
             };
-            div()
+            let grown = 1. + 0.1 * hover + 0.05 * chosen - 0.2 * press;
+            let item = div()
                 .id(name)
-                .group(name)
                 .role(Role::Button)
                 .aria_label(name)
                 .aria_selected(on)
@@ -446,26 +510,26 @@ impl Shell {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color)
                 .cursor_pointer()
-                .when(on, |s| {
-                    s.bg(theme::control()).child(
-                        div()
-                            .absolute()
-                            .left(px(-8.))
-                            .top(px(17.))
-                            .w(px(3.))
-                            .h(px(24.))
-                            .rounded_r(px(3.))
-                            .bg(theme::accent()),
-                    )
+                .when(!on && hover > 0.01, |s| {
+                    s.bg(theme::control().opacity(0.6 * hover))
                 })
-                .hover(|s| s.bg(theme::control()).text_color(theme::text()))
                 .focus_visible(|s| s.shadow(theme::ring()))
-                .child(icon(picture, 23., color).group_hover(name, |s| s.text_color(theme::text())))
+                .child(slide.mark(place.line()))
+                .child(scaled(icon(picture, 23., color), grown))
                 .child(name)
                 .on_click(cx.listener(move |shell, _, window, cx| {
                     shell.go(place.clone(), None, window, cx);
-                }))
+                }));
+            touch.attach(item)
         };
+        let items = [
+            item(Place::Home, "Home", "house"),
+            item(Place::Library, "Library", "film-strip"),
+            item(Place::Albums, "Albums", "folders"),
+            item(Place::Edits, "Editor", "scissors"),
+            item(Place::Stats, "Stats", "chart-bar"),
+        ];
+        let settings = item(Place::Settings, "Settings", "gear");
         div()
             .absolute()
             .left_0()
@@ -477,18 +541,15 @@ impl Shell {
             .flex_col()
             .items_center()
             .gap(px(4.))
-            .child(item(Place::Home, "Home", "house"))
-            .child(item(Place::Library, "Library", "film-strip"))
-            .child(item(Place::Albums, "Albums", "folders"))
-            .child(item(Place::Edits, "Editor", "scissors"))
-            .child(item(Place::Stats, "Stats", "chart-bar"))
+            .child(highlight)
+            .children(items)
             .child(div().flex_1())
             .child(space)
-            .child(item(Place::Settings, "Settings", "gear"))
+            .child(settings)
     }
 
     /// How full the space for clips is.
-    fn space(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn space(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let bytes = store(cx).read(cx).bytes();
         let limit = u64::from(prefs(cx).storage.limit) << 30;
         let part = if limit > 0 {
@@ -501,6 +562,7 @@ impl Shell {
         } else {
             theme::accent()
         };
+        let part = motion::follow_from("space ring", 0., part.min(1.), SLOW, window, cx);
         let tip = if limit > 0 {
             format!(
                 "{} of {} used by clips",
@@ -534,7 +596,7 @@ impl Shell {
     }
 
     /// What the recorder is doing, and the keys that matter while playing.
-    fn status(&self, wide: bool, cx: &mut Context<Self>) -> Div {
+    fn status(&self, wide: bool, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let status = recorder::status(cx);
         let prefs = prefs(cx).clone();
         let (picture, color) = status.look();
@@ -561,21 +623,7 @@ impl Shell {
             .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme::text_muted())
-            .child(
-                div()
-                    .id("status")
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_color(theme::text())
-                    .cursor_pointer()
-                    .child(icon(picture, 19., color))
-                    .child(status.text())
-                    .tooltip(overlay::tip(status.about()))
-                    .on_click(|event, window, cx| {
-                        overlay::menu(event.position(), recorder::entries(cx), window, cx);
-                    }),
-            )
+            .child(self.state_button(&status, (picture, color), window, cx))
             .when(wide, |s| {
                 s.children(key(
                     keys.clip,
@@ -602,12 +650,80 @@ impl Shell {
             })
     }
 
+    /// Says what the recorder does, and opens what can be done with it.
+    fn state_button(
+        &self,
+        status: &recorder::Status,
+        (picture, color): (&'static str, Hsla),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let touch = motion::touch(&"status".into(), window, cx);
+        let (hover, press) = (touch.hover, touch.press);
+        // A new state pops up.
+        let pop = motion::follow_from((picture, 0usize), 0.4, 1., LIVELY, window, cx);
+        let place: Rc<std::cell::Cell<Bounds<Pixels>>> = Rc::default();
+        let measure = place.clone();
+        let mark = scaled(icon(picture, 19., color), pop + 0.08 * hover - 0.15 * press);
+        let mark = if status.is_recording() && !theme::is_still() {
+            let beat = Animation::new(std::time::Duration::from_millis(1300))
+                .repeat()
+                .with_max_fps(30.)
+                .with_easing(pulsating_between(0.35, 1.));
+            div()
+                .child(mark)
+                .with_animation("beat", beat, |s, part| s.opacity(part))
+                .into_any_element()
+        } else {
+            mark.into_any_element()
+        };
+        let body = div()
+            .absolute()
+            .inset(px(1.5 * press))
+            .rounded(px(10.))
+            .bg(theme::control().opacity(0.55 + 0.45 * hover));
+        let whole = div()
+            .id("status")
+            .relative()
+            .h(px(36.))
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .text_color(theme::text())
+            .cursor_pointer()
+            .child(body)
+            .child(mark)
+            .child(div().relative().child(status.text()))
+            .child(div().relative().top(px(1.5 * hover)).child(icon(
+                "caret-down-bold",
+                11.,
+                theme::mix(theme::text_muted(), theme::text(), hover),
+            )))
+            .child(
+                canvas(move |bounds, _, _| measure.set(bounds), |_, _, _, _| ())
+                    .absolute()
+                    .inset_0(),
+            )
+            .tooltip(overlay::tip(status.about()))
+            .on_click(move |_, window, cx| {
+                let below = place.get().bottom_left() + point(px(0.), px(6.));
+                overlay::menu(below, recorder::entries(cx), window, cx);
+            });
+        touch.attach(whole)
+    }
+
     fn top_bar(&self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let drag = || div().h_full().window_control_area(WindowControlArea::Drag);
         let empty = self.search.read(cx).text().is_empty();
         let focused = self.search.focus_handle(cx).is_focused(window);
+        let eager = motion::follow("search", f32::from(focused), SMOOTH, window, cx);
         let search = div()
-            .w(px(if width > 1180. { 300. } else { 220. }))
+            .w(px(if width > 1180. {
+                300. + 60. * eager
+            } else {
+                220.
+            }))
             .h(px(36.))
             .px(px(11.))
             .flex()
@@ -616,12 +732,19 @@ impl Shell {
             .rounded(px(10.))
             .bg(theme::panel())
             .border_1()
-            .border_color(if focused {
-                theme::line_strong()
-            } else {
-                theme::line()
-            })
-            .child(icon("magnifying-glass-bold", 16., theme::text_muted()))
+            .border_color(theme::mix(
+                theme::line(),
+                theme::accent().opacity(0.75),
+                eager,
+            ))
+            .child(scaled(
+                icon(
+                    "magnifying-glass-bold",
+                    16.,
+                    theme::mix(theme::text_muted(), theme::text(), eager),
+                ),
+                1. + 0.08 * eager,
+            ))
             .child(self.search.clone())
             .map(|s| {
                 if empty {
@@ -655,7 +778,7 @@ impl Shell {
                     .on_click(cx.listener(|shell, _, window, cx| shell.forward(window, cx))),
             )
             .child(drag().w(px(16.)))
-            .child(self.status(width > 1060., cx))
+            .child(self.status(width > 1060., window, cx))
             .child(drag().flex_1())
             .child(search)
             .child(drag().w(px(8.)))
@@ -700,23 +823,40 @@ pub fn window_buttons(font: &'static str, window: &Window) -> Div {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        motion::tick();
+        if !self.begun {
+            self.begun = true;
+            self.arrive((0., 26.), cx);
+        }
         pictures::trim(window, cx);
         let size = window.viewport_size();
         let (width, height) = (f32::from(size.width), f32::from(size.height));
-        let fade = theme::progress(self.since, theme::FADE);
-        if fade < 1. {
+        let fade = motion::progress(self.since, 0.22);
+        let way = 1. - motion::progress(self.since, 0.4);
+        if way > 0. {
             window.request_animation_frame();
         }
         let whole = window.is_fullscreen() && self.viewer.is_some();
-        let page: AnyElement = match (&self.viewer, &self.place) {
+        let page: AnyElement = match (&self.viewer, self.page(&self.place)) {
             (Some(viewer), _) => viewer.clone().into_any_element(),
-            (_, Place::Library) => self.library.clone().into_any_element(),
-            (_, Place::Albums | Place::Album(_)) => self.albums.clone().into_any_element(),
-            (_, Place::Edits) => self.edits.clone().into_any_element(),
-            (_, Place::Stats) => self.stats.clone().into_any_element(),
-            (_, Place::Settings) => self.settings.clone().into_any_element(),
+            (_, Some(page)) => page.into_any_element(),
             _ => self.home.clone().into_any_element(),
         };
+        if way < 0.12 {
+            self.before = None;
+        }
+        // The page before this one goes the other way. Albums are a page inside of a page.
+        let same = |old: &Place| old.line() == self.place.line() || self.viewer.is_some();
+        let before = self.before.as_ref().filter(|old| !same(old));
+        let before = before.and_then(|old| self.page(old));
+        let before = before.map(|page| {
+            let (x, y) = (
+                self.from.0 * 0.5 * (way - 1.),
+                self.from.1 * 0.5 * (way - 1.),
+            );
+            let moved = div().absolute().size_full().left(px(x)).top(px(y));
+            moved.opacity(way * way).child(page)
+        });
         let page = div()
             .absolute()
             .map(|s| {
@@ -732,12 +872,25 @@ impl Render for Shell {
                 }
             })
             .overflow_hidden()
-            .opacity(if self.viewer.is_some() { 1. } else { fade })
-            .child(page);
+            .map(|s| {
+                // A clip grows out of its picture instead.
+                if self.viewer.is_some() {
+                    return s.child(page);
+                }
+                let (x, y) = (self.from.0 * 0.4 * way, self.from.1 * 0.4 * way);
+                let moved = div().absolute().size_full().left(px(x)).top(px(y));
+                s.children(before)
+                    .child(moved.occlude().opacity(fade).child(page))
+            });
         let main = match &self.editor {
-            Some(editor) => div().absolute().size_full().child(editor.clone()),
+            Some(editor) => div()
+                .absolute()
+                .size_full()
+                .top(px(18. * way))
+                .opacity(fade)
+                .child(editor.clone()),
             None => div().absolute().size_full().child(page).when(!whole, |s| {
-                s.child(self.rail(cx))
+                s.child(self.rail(window, cx))
                     .child(self.top_bar(width, window, cx))
             }),
         };

@@ -388,6 +388,7 @@ pub fn open_window(open: &Open, window: &mut Window, cx: &mut App) {
 
 impl Render for Panel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::motion::tick();
         pictures::trim(window, cx);
         let part = match self.leaving {
             Some(since) => 1. - theme::progress(since, OUT),

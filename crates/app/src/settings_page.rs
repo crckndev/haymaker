@@ -1,6 +1,9 @@
 //! Every setting, sorted into pages.
 
-use crate::controls::{Button, Select, Slider, Switch, heading, icon, keycap, row, rows, title};
+use crate::controls::{
+    Button, Select, Slider, Switch, heading, icon, keycap, lines, row, rows, title,
+};
+use crate::motion::{self, Arrive, scaled};
 use crate::overlay;
 use crate::scroller::Scroller;
 use crate::store::{prefs, prefs_entity, set_prefs, store};
@@ -159,6 +162,14 @@ fn section(name: &'static str, lines: Vec<Div>) -> Div {
         .child(rows(lines))
 }
 
+/// A section of which a part can be folded away.
+fn folding(name: &'static str, first: Div, more: Option<Div>) -> Div {
+    div()
+        .mt(px(26.))
+        .child(heading(name).mb(px(10.)))
+        .child(rows([first]).children(more))
+}
+
 impl SettingsPage {
     pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&prefs_entity(cx), |_, _, cx| cx.notify())
@@ -189,11 +200,52 @@ impl SettingsPage {
     }
 
     pub fn show(&mut self, page: &'static str, cx: &mut Context<Self>) {
+        let line = |name: &str| PAGES.iter().position(|page| page.0 == name);
+        let down = line(page) >= line(self.page);
         (self.page, self.listening) = (page, None);
+        motion::enter(cx.entity_id(), (0., if down { 24. } else { -24. }), cx);
         cx.notify();
     }
 
-    fn recording(&self, cx: &mut Context<Self>) -> Vec<Div> {
+    /// Recording a screen while no game runs.
+    fn desktop(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let s = prefs(cx).recording.clone();
+        let first = switch(
+            "desktop",
+            "Clip the desktop",
+            "Keeps the last minutes of a screen. A game takes over when it starts",
+            s.desktop,
+            |s, on| s.recording.desktop = on,
+        );
+        let screens = gpu::screens();
+        let more = motion::unfold(
+            "desktop",
+            s.desktop && screens.len() > 1,
+            || {
+                let names = screens
+                    .iter()
+                    .map(|one| recorder::screen_name(one, &screens));
+                let chosen = |one: &gpu::Screen| Some(&one.id) == s.screen.as_ref();
+                let main = |one: &gpu::Screen| one.main;
+                let at = screens.iter().position(chosen);
+                let at = at.or_else(|| screens.iter().position(main));
+                let ids: Vec<_> = screens.iter().map(|one| one.id.clone()).collect();
+                let pick = Select::new("screen", names.collect::<Vec<_>>(), at, {
+                    move |index, _, cx| {
+                        let id = ids.get(index).cloned();
+                        set_prefs(cx, |s| s.recording.screen = id);
+                    }
+                });
+                lines([row("Screen", "Which one is recorded", pick)], 1)
+            },
+            window,
+            cx,
+        );
+        folding("While no game runs", first, more)
+    }
+
+    fn recording(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Div> {
+        let desktop = self.desktop(window, cx);
         let s = prefs(cx).recording.clone();
         // What a minute takes, video and four tracks of sound.
         let minute = u64::from(s.bitrate) * 60 / 8 * 1_000_000 + 4 * 1_400_000;
@@ -257,6 +309,7 @@ impl SettingsPage {
                     ),
                 ],
             ),
+            desktop,
             section(
                 "Picture",
                 vec![
@@ -409,7 +462,7 @@ impl SettingsPage {
         ]
     }
 
-    fn keys(&self, cx: &mut Context<Self>) -> Vec<Div> {
+    fn keys(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Div> {
         let lines =
             KEYS.iter()
                 .enumerate()
@@ -466,21 +519,22 @@ impl SettingsPage {
                     )
                 });
         let lines: Vec<_> = lines.collect();
-        vec![section("In games", lines), self.voice(cx)]
+        vec![section("In games", lines), self.voice(window, cx)]
     }
 
     /// Commands that are spoken.
-    fn voice(&self, cx: &mut Context<Self>) -> Div {
+    fn voice(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let s = prefs(cx).voice.clone();
         let called = s.called().to_owned();
-        let mut lines = vec![switch(
+        let first = switch(
             "voice",
             "Listen for your voice",
             format!("Say “{called}, clip that” while you play. Nothing you say leaves this PC"),
             s.on,
             |s, on| s.voice.on = on,
-        )];
-        if s.on {
+        );
+        let more = {
+            let mut lines = Vec::new();
             let field = div()
                 .w(px(190.))
                 .h(px(36.))
@@ -527,8 +581,10 @@ impl SettingsPage {
                 ),
                 div(),
             ));
-        }
-        section("By voice", lines)
+            lines
+        };
+        let more = motion::unfold("voice", s.on, || lines(more, 1), window, cx);
+        folding("By voice", first, more)
     }
 
     fn auto_clips(&self, cx: &mut Context<Self>) -> Vec<Div> {
@@ -1194,24 +1250,33 @@ impl SettingsPage {
 }
 
 impl Render for SettingsPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let list = PAGES.iter().map(|&(name, picture)| {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let place = PAGES
+            .iter()
+            .position(|page| page.0 == self.page)
+            .unwrap_or(0);
+        let slide = motion::slide("pages", window, cx);
+        let highlight = slide.highlight(Some(place), |place, strength, window| {
+            let color = theme::control().opacity(strength);
+            window.paint_quad(fill(place, color).corner_radii(px(10.)));
+        });
+        let list = PAGES.iter().enumerate().map(|(index, &(name, picture))| {
             let on = self.page == name;
-            let color = if on {
-                theme::text()
-            } else {
-                theme::text_muted()
-            };
+            let touch = motion::touch(&name.into(), window, cx);
+            let hover = touch.hover;
+            let bright = if on { 1. } else { hover };
+            let color = theme::mix(theme::text_muted(), theme::text(), bright);
             let picture = if on {
                 format!("{picture}-fill")
             } else {
                 picture.to_owned()
             };
-            div()
+            let line = div()
                 .id(name)
                 .role(Role::Tab)
                 .aria_selected(on)
                 .tab_index(0)
+                .relative()
                 .h(px(40.))
                 .px(px(12.))
                 .flex()
@@ -1221,17 +1286,23 @@ impl Render for SettingsPage {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color)
                 .cursor_pointer()
-                .when(on, |s| s.bg(theme::control()))
-                .hover(|s| s.bg(theme::control()).text_color(theme::text()))
+                .when(!on && hover > 0.01, |s| {
+                    s.bg(theme::control().opacity(0.6 * hover))
+                })
                 .focus_visible(|s| s.shadow(theme::ring()))
-                .child(icon(picture, 19., color))
-                .child(name)
-                .on_click(cx.listener(move |page, _, _, cx| page.show(name, cx)))
+                .child(slide.mark(index))
+                .child(scaled(
+                    icon(picture, 19., color),
+                    1. + 0.1 * hover - 0.18 * touch.press,
+                ))
+                .child(div().relative().left(px(3. * hover)).child(name))
+                .on_click(cx.listener(move |page, _, _, cx| page.show(name, cx)));
+            touch.attach(line)
         });
         let list: Vec<_> = list.collect();
         let sections = match self.page {
             "Sound" => self.sound(cx),
-            "Keys and voice" => self.keys(cx),
+            "Keys and voice" => self.keys(window, cx),
             "Auto clips" => self.auto_clips(cx),
             "Overlay" => self.overlay(cx),
             "Storage" => self.storage(cx),
@@ -1239,12 +1310,11 @@ impl Render for SettingsPage {
             "Appearance" => self.appearance(cx),
             "Performance" => self.performance(cx),
             "About" => self.about(),
-            _ => self.recording(cx),
+            _ => self.recording(window, cx),
         };
-        let place = PAGES
-            .iter()
-            .position(|page| page.0 == self.page)
-            .unwrap_or(0);
+        let sections = sections.into_iter().enumerate();
+        let sections = sections.map(|(index, part)| part.arrive(1 + index, window, cx));
+        let sections: Vec<_> = sections.collect();
         let content = div()
             .max_w(px(820.))
             .mx_auto()
@@ -1271,6 +1341,8 @@ impl Render for SettingsPage {
                     .gap(px(3.))
                     .border_r_1()
                     .border_color(theme::line())
+                    .relative()
+                    .child(highlight)
                     .children(list),
             )
             .child(

@@ -6,6 +6,7 @@ use super::*;
 use crate::cards::{self, Dragged};
 use crate::controls::{Button, Segments, badge, icon, progress_bar};
 use crate::format;
+use crate::motion::{self, LIVELY, scaled};
 use crate::pictures::{self as shown, Kind as Loaded};
 use crate::scroller::Scroller;
 use crate::text_field::boxed;
@@ -91,6 +92,8 @@ impl Render for Load {
 }
 
 pub struct Shelf {
+    /// How far each piece on the shelf has come in.
+    arriving: Vec<f32>,
     search: Entity<TextField>,
     all_clips: bool,
     audio: usize,
@@ -116,6 +119,7 @@ impl Shelf {
         cx.subscribe(&search, |_, _, _: &Changed, cx| cx.notify())
             .detach();
         Self {
+            arriving: Vec::new(),
             search,
             all_clips: false,
             audio: 0,
@@ -211,21 +215,43 @@ fn hint(text: &'static str) -> Div {
 
 impl Editor {
     pub(super) fn shelf(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let view = window.current_view();
+        // What is on the shelf comes in piece by piece.
+        self.shelf.arriving = (0..15).map(|n| motion::arrived(n, window, cx)).collect();
+        let slide = motion::slide("tools", window, cx);
+        let chosen = TOOLS.iter().position(|tool| self.tool == Some(tool.0));
+        let highlight = slide.highlight(chosen, |place, strength, window| {
+            let back = theme::control().opacity(0.8 * strength);
+            let body = Bounds::from_corners(
+                place.origin + point(px(7.), px(1.)),
+                place.bottom_right() - point(px(7.), px(1.)),
+            );
+            window.paint_quad(fill(body, back).corner_radii(px(10.)));
+            let bar = Bounds::new(
+                place.origin + point(px(0.), px(14.)),
+                size(px(3.), place.size.height - px(28.)),
+            );
+            let bar = fill(bar, theme::accent().opacity(strength));
+            window.paint_quad(bar.corner_radii(px(1.5)));
+        });
+        let mut nth = 0;
         let buttons = TOOLS.map(|(tool, picture, name)| {
             let on = self.tool == Some(tool);
-            let color = if on {
-                theme::text()
-            } else {
-                theme::text_muted()
-            };
+            let touch = motion::touch(&name.into(), window, cx);
+            let (hover, press) = (touch.hover, touch.press);
+            let full = motion::follow((name, 1usize), f32::from(on), LIVELY, window, cx);
+            let part = full.clamp(0., 1.).max(hover);
+            let color = theme::mix(theme::text_muted(), theme::text(), part);
             let picture = if on {
                 format!("{picture}-fill")
             } else {
                 picture.to_owned()
             };
-            div()
+            let grown = 1. + 0.12 * hover + 0.05 * full - 0.2 * press;
+            nth += 1;
+            let button = div()
                 .id(name)
-                .group("tool")
+                .relative()
                 .w_full()
                 .h(px(54.))
                 .flex()
@@ -237,29 +263,18 @@ impl Editor {
                 .text_size(px(11.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(color)
-                .hover(|s| s.text_color(theme::text()))
-                .when(on, |s| {
-                    s.child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .w(px(3.))
-                            .h(px(26.))
-                            .rounded_r(px(3.))
-                            .bg(theme::accent()),
-                    )
-                })
-                .child(
-                    icon(picture, 21., color).group_hover("tool", |s| s.text_color(theme::text())),
-                )
+                .child(slide.mark(nth - 1))
+                .child(scaled(icon(picture, 21., color), grown))
                 .child(name)
                 .on_click(cx.listener(move |editor, _, _, cx| {
                     editor.tool = (editor.tool != Some(tool)).then_some(tool);
+                    motion::enter(view, (-24., 0.), cx);
                     if tool == Tool::Audio && editor.shelf.songs.is_none() {
                         editor.list_songs(cx);
                     }
                     cx.notify();
-                }))
+                }));
+            touch.attach(button)
         });
         let panel = self.tool.map(|tool| {
             let content = match tool {
@@ -272,6 +287,11 @@ impl Editor {
                 Tool::Effects => self.effects_panel(cx),
                 Tool::Transitions => self.transitions_panel(cx),
             };
+            let part = self.shelf.arriving[0];
+            let content = content
+                .relative()
+                .left(px(-18. * (1. - part)))
+                .opacity(part);
             div()
                 .flex_1()
                 .min_w_0()
@@ -295,7 +315,9 @@ impl Editor {
                     .flex_none()
                     .h_full()
                     .pt(px(4.))
+                    .relative()
                     .overflow_hidden()
+                    .child(highlight)
                     .children(buttons),
             )
             .children(panel)
@@ -559,6 +581,10 @@ impl Editor {
     }
 
     fn cards(&self, cards: Vec<Stateful<Div>>) -> Div {
+        let cards = cards.into_iter().enumerate().map(|(index, card)| {
+            let part = self.shelf.arriving.get(1 + index).copied().unwrap_or(1.);
+            card.relative().top(px(18. * (1. - part))).opacity(part)
+        });
         div()
             .flex()
             .flex_wrap()

@@ -15,10 +15,12 @@ mod graphics;
 mod grid;
 mod home;
 mod library_page;
+mod motion;
 mod others;
 mod overlay;
 mod panel;
 mod pictures;
+mod place;
 mod recorder;
 mod scroller;
 mod settings_page;
@@ -142,8 +144,14 @@ fn main() {
             });
             return quit_without(opened, cx);
         }
+        let (screen, bounds) = match place::last(cx) {
+            Some((screen, bounds)) => (Some(screen), bounds),
+            None => (None, WindowBounds::Windowed(first_place(cx))),
+        };
         let normal = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(first_place(cx))),
+            // Without the screen, a position alone would be moved to the main one.
+            display_id: screen,
+            window_bounds: Some(bounds),
             window_min_size: Some(size(px(980.), px(640.))),
             titlebar: Some(TitlebarOptions {
                 title: Some(settings::APP_NAME.into()),

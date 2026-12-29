@@ -1,5 +1,6 @@
 //! Buttons, switches, sliders and the other small parts everything is built from.
 
+use crate::motion::{self, LIVELY, SMOOTH, scaled};
 use crate::overlay::{self, Entry};
 use crate::theme;
 use gpui::prelude::*;
@@ -169,7 +170,7 @@ impl Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (back, over, down, text) = match self.look {
             Look::Main => (
                 theme::accent(),
@@ -214,17 +215,41 @@ impl RenderOnce for Button {
         };
         let size = if self.small { 15. } else { 17. };
         let only_icon = self.label.is_none();
-        let group: SharedString = format!("button {}", self.id).into();
-        let picture = |name: SharedString, size: f32| {
-            icon(name, size, text).group_hover(group.clone(), move |s| s.text_color(bright))
+        let touch = motion::touch(&self.id, window, cx);
+        let (hover, press) = if self.off {
+            (0., 0.)
+        } else {
+            (touch.hover, touch.press)
         };
+        let color = theme::mix(text, bright, hover);
+        let back = theme::mix(theme::mix(back, over, hover), down, press);
+        let picture = |name: SharedString, size: f32| {
+            let grown = if only_icon { 0.1 } else { 0.06 };
+            scaled(icon(name, size, color), 1. + grown * hover - 0.18 * press)
+        };
+        let corner = if self.small {
+            theme::SMALL_CORNER
+        } else {
+            theme::CONTROL_CORNER
+        };
+        // The body gets smaller when it is pressed. Nothing around it moves.
+        let main = self.look == Look::Main;
+        let inset = 1.8 * press - if main { hover } else { 0. };
+        let body = div()
+            .absolute()
+            .inset(px(inset))
+            .rounded(corner)
+            .bg(back)
+            .when(main && hover > 0.01, |s| {
+                s.shadow(theme::glow(hover * (1. - 0.6 * press.clamp(0., 1.))))
+            });
         let name = self.label.clone().or(self.tip.clone()).unwrap_or_default();
         div()
             .id(self.id)
-            .group(group.clone())
             .role(Role::Button)
             .aria_label(name)
             .tab_index(0)
+            .relative()
             .flex_none()
             .h(px(height))
             .flex()
@@ -239,25 +264,28 @@ impl RenderOnce for Button {
                 }
             })
             .when(self.wide, |s| s.w_full())
-            .rounded(if self.small {
-                theme::SMALL_CORNER
-            } else {
-                theme::CONTROL_CORNER
-            })
-            .bg(back)
-            .text_color(text)
+            .rounded(corner)
+            .text_color(color)
             .text_size(px(if self.small { 12. } else { 13. }))
             .font_weight(FontWeight::SEMIBOLD)
             .when(self.off, |s| s.opacity(0.4))
-            .when(!self.off, |s| {
-                s.cursor_pointer()
-                    .hover(move |s| s.bg(over).text_color(bright))
-                    .active(move |s| s.bg(down))
-            })
+            .when(!self.off, |s| touch.attach(s.cursor_pointer()))
             .focus_visible(|s| s.shadow(theme::ring()))
+            .child(body)
             .children(self.icon.map(|name| picture(name, size)))
-            .children(self.label.map(|label| div().truncate().child(label)))
-            .children(self.after.map(|name| picture(name.into(), size - 3.)))
+            .children(self.label.map(|label| {
+                div()
+                    .relative()
+                    .top(px(0.6 * press))
+                    .truncate()
+                    .child(label)
+            }))
+            .children(self.after.map(|name| {
+                div()
+                    .relative()
+                    .left(px(2. * hover))
+                    .child(picture(name.into(), size - 3.))
+            }))
             .when_some(self.tip, |s, tip| s.tooltip(overlay::tip(tip)))
             .when_some(self.click.filter(|_| !self.off), |s, click| {
                 s.on_click(move |event, window, cx| click(event, window, cx))
@@ -287,25 +315,28 @@ impl Switch {
     }
 }
 
-/// Quick and without wobbling.
-fn snap() -> SpringAnimation {
-    SpringAnimation::new(SpringConfig::new(900., 60., 1.))
-}
-
 impl RenderOnce for Switch {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (on, change) = (self.on, self.change);
-        let knob = |on: f32| {
-            div()
-                .absolute()
-                .top(px(3.))
-                .left(px(3. + 16. * on))
-                .size(px(16.))
-                .rounded_full()
-                .bg(theme::mix(theme::text_muted(), theme::on_accent(), on))
-        };
-        div()
-            .id(self.id.clone())
+        let touch = motion::touch(&self.id, window, cx);
+        let way = ElementId::from((self.id.clone(), "way"));
+        let at = motion::follow(way, f32::from(on), LIVELY, window, cx);
+        let full = at.clamp(0., 1.);
+        let track = theme::mix(theme::control_down(), theme::accent(), full);
+        let track = theme::mix(track, theme::text(), 0.1 * touch.hover);
+        // The knob gets longer while it is held, and leans to the side it will go to.
+        let wide = 16. + 4. * touch.press.clamp(0., 1.);
+        let left = 3. + (32. - wide) * at;
+        let knob = div()
+            .absolute()
+            .top(px(3.))
+            .left(px(left))
+            .w(px(wide))
+            .h(px(16.))
+            .rounded_full()
+            .bg(theme::mix(theme::text_muted(), theme::on_accent(), full));
+        let track = div()
+            .id(self.id)
             .role(Role::Switch)
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
             .tab_index(0)
@@ -314,18 +345,13 @@ impl RenderOnce for Switch {
             .w(px(38.))
             .h(px(22.))
             .rounded_full()
+            .bg(track)
             .cursor_pointer()
             .focus_visible(|s| s.shadow(theme::ring()))
+            .child(knob);
+        touch
+            .attach(track)
             .on_click(move |_, window, cx| change(!on, window, cx))
-            .with_spring(
-                self.id,
-                snap().to(if on { 1f32 } else { 0. }),
-                move |track, on| {
-                    track
-                        .bg(theme::mix(theme::control_down(), theme::accent(), on))
-                        .child(knob(on.clamp(0., 1.)))
-                },
-            )
     }
 }
 
@@ -384,6 +410,7 @@ impl RenderOnce for Slider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         const KNOB: f32 = 14.;
         let dragging = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
+        let touch = motion::touch(&self.id, window, cx);
         let place: Rc<Cell<Bounds<Pixels>>> = Rc::default();
         let (from, to, step) = (self.from, self.to, self.step);
         let part = move |value: f32| ((value - from) / (to - from)).clamp(0., 1.);
@@ -401,8 +428,14 @@ impl RenderOnce for Slider {
                 }
             }
         };
-        let (value, start) = (part(self.value), part(self.rest.unwrap_or(from)));
         let active = *dragging.read(cx);
+        let start = part(self.rest.unwrap_or(from));
+        // It stays right under the mouse, and glides when something else has changed it.
+        let way = ElementId::from((self.id.clone(), "way"));
+        let value = motion::glide(way, part(self.value), active, SMOOTH, window, cx);
+        let size = ElementId::from((self.id.clone(), "size"));
+        let grown = if active { 5. } else { 2.5 * touch.hover };
+        let size = KNOB + motion::follow(size, grown, LIVELY, window, cx);
         let fill = if self.accent {
             theme::accent()
         } else {
@@ -428,7 +461,6 @@ impl RenderOnce for Slider {
                     };
                     window.paint_quad(bar(area.left(), area.right(), theme::control_down()));
                     window.paint_quad(bar(x(start), x(value), fill));
-                    let size = if active { KNOB + 2. } else { KNOB };
                     let knob = Bounds::centered_at(point(x(value), middle), size_of_side(size));
                     window.paint_quad(gpui::fill(knob, theme::text()).corner_radii(px(size / 2.)));
                     if active {
@@ -457,7 +489,7 @@ impl RenderOnce for Slider {
         let rest = self.rest;
         let (key_change, now) = (change.clone(), self.value);
         let nudge = if step > 0. { step } else { (to - from) / 50. };
-        div()
+        let whole = div()
             .id(self.id)
             .role(Role::Slider)
             .aria_numeric_value(f64::from(now))
@@ -489,7 +521,8 @@ impl RenderOnce for Slider {
                 });
                 change(at(event.position.x), false, window, cx);
             })
-            .child(line)
+            .child(line);
+        touch.attach_hover(whole)
     }
 }
 
@@ -552,7 +585,9 @@ impl Select {
 }
 
 impl RenderOnce for Select {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let touch = motion::touch(&self.id, window, cx);
+        let (hover, press) = (touch.hover, touch.press);
         let place: Rc<Cell<Bounds<Pixels>>> = Rc::default();
         let measure = place.clone();
         let label = self
@@ -561,7 +596,12 @@ impl RenderOnce for Select {
             .or(self.title.clone())
             .unwrap_or_default();
         let (options, current, pick) = (self.options, self.current, self.pick);
-        div()
+        let body = div()
+            .absolute()
+            .inset(px(1.5 * press))
+            .rounded(theme::CONTROL_CORNER)
+            .bg(theme::mix(theme::control(), theme::control_hover(), hover));
+        let whole = div()
             .id(self.id)
             .role(Role::ComboBox)
             .aria_label(self.title.unwrap_or_else(|| label.clone()))
@@ -578,15 +618,18 @@ impl RenderOnce for Select {
             .items_center()
             .gap(px(7.))
             .rounded(theme::CONTROL_CORNER)
-            .bg(theme::control())
             .text_color(theme::text())
             .text_size(px(if self.small { 12. } else { 13. }))
             .cursor_pointer()
-            .hover(|s| s.bg(theme::control_hover()))
             .focus_visible(|s| s.shadow(theme::ring()))
+            .child(body)
             .children(self.icon.map(|name| icon(name, 16., theme::text_muted())))
-            .child(div().flex_1().truncate().child(label))
-            .child(icon("caret-down-bold", 11., theme::text_muted()))
+            .child(div().relative().flex_1().truncate().child(label))
+            .child(div().relative().top(px(1.5 * hover + press)).child(icon(
+                "caret-down-bold",
+                11.,
+                theme::mix(theme::text_muted(), theme::text(), hover),
+            )))
             .child(
                 canvas(move |bounds, _, _| measure.set(bounds), |_, _, _, _| ())
                     .absolute()
@@ -599,7 +642,8 @@ impl RenderOnce for Select {
                         .checked(current == Some(index))
                 });
                 overlay::menu_below(place.get(), entries.collect(), window, cx);
-            })
+            });
+        touch.attach(whole)
     }
 }
 
@@ -640,7 +684,12 @@ impl Segments {
 }
 
 impl RenderOnce for Segments {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let slide = motion::slide(self.id.clone(), window, cx);
+        let highlight = slide.highlight(Some(self.current), |place, strength, window| {
+            let color = theme::control_down().opacity(strength);
+            window.paint_quad(fill(place, color).corner_radii(theme::SMALL_CORNER));
+        });
         let options = self.options.into_iter().enumerate();
         let parts = options.map(|(index, (label, picture))| {
             let on = index == self.current;
@@ -666,9 +715,10 @@ impl RenderOnce for Segments {
                 .text_color(color)
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                .when(on, |s| s.bg(theme::control_down()))
+                .relative()
                 .hover(|s| s.text_color(theme::text()))
                 .focus_visible(|s| s.shadow(theme::ring()))
+                .child(slide.mark(index))
                 .children(picture.map(|name| icon(name, 15., color)))
                 .when(!label.is_empty(), |s| s.child(label))
                 .on_click(move |_, window, cx| pick(index, window, cx))
@@ -676,6 +726,7 @@ impl RenderOnce for Segments {
         div()
             .id(self.id)
             .role(Role::TabList)
+            .relative()
             .when(!self.wide, |s| s.flex_none())
             .flex()
             .gap(px(2.))
@@ -683,6 +734,7 @@ impl RenderOnce for Segments {
             .rounded(theme::CONTROL_CORNER)
             .bg(theme::control())
             .text_size(px(12.))
+            .child(highlight)
             .children(parts.collect::<Vec<_>>())
     }
 }
@@ -828,15 +880,21 @@ pub fn row(
 
 /// Rows in one box, divided by lines.
 pub fn rows(rows: impl IntoIterator<Item = impl IntoElement>) -> Div {
-    let rows = rows.into_iter().enumerate().map(|(index, row)| {
-        div()
-            .when(index > 0, |s| s.border_t_1().border_color(theme::line()))
-            .child(row)
-    });
-    div()
+    lines(rows, 0)
         .rounded(theme::PANEL_CORNER)
         .bg(theme::panel())
-        .children(rows.collect::<Vec<_>>())
+}
+
+/// Rows without a box, `before` of which come before the first one here.
+pub fn lines(rows: impl IntoIterator<Item = impl IntoElement>, before: usize) -> Div {
+    let rows = rows.into_iter().enumerate().map(|(index, row)| {
+        div()
+            .when(index + before > 0, |s| {
+                s.border_t_1().border_color(theme::line())
+            })
+            .child(row)
+    });
+    div().children(rows.collect::<Vec<_>>())
 }
 
 /// The big line at the top of a page.

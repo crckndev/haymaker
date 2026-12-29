@@ -2,6 +2,7 @@
 
 use crate::cards::Dragged;
 use crate::controls::{Button, heading, icon, nothing, title};
+use crate::motion::{self, Arrive, scaled};
 use crate::overlay::{self, Entry};
 use crate::pictures::{self, Kind as Loaded};
 use crate::scroller::Scroller;
@@ -54,12 +55,15 @@ fn edit_actions(edit: &Edit) -> Vec<Entry> {
 
 pub fn edit_card(edit: &Edit, width: f32, window: &mut Window, cx: &mut App) -> Stateful<Div> {
     let id = edit.id;
+    let own_id = ElementId::from(("edit", id as u64));
+    let touch = motion::touch(&own_id, window, cx);
+    let up = 5. * touch.hover - 4. * touch.press;
     let poster = store(cx).read(cx).edit_poster(id);
     let place = (width, (width * 9. / 16.).round());
     let own = edit.clone();
     let tall = edit.size.1 > edit.size.0;
-    div()
-        .id(("edit", id as u64))
+    let whole = div()
+        .id(own_id)
         .w(px(width))
         .cursor_pointer()
         .child(
@@ -70,6 +74,16 @@ pub fn edit_card(edit: &Edit, width: f32, window: &mut Window, cx: &mut App) -> 
                 place,
                 window,
                 cx,
+            )
+            .top(px(-up))
+            .shadow(theme::lift(touch.hover))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(theme::CARD_CORNER)
+                    .border_2()
+                    .border_color(theme::accent().opacity(0.9 * touch.hover)),
             )
             .child(
                 crate::controls::badge(
@@ -110,7 +124,8 @@ pub fn edit_card(edit: &Edit, width: f32, window: &mut Window, cx: &mut App) -> 
         .on_click(move |_, window, cx| shell::go(Place::Editor(id), window, cx))
         .on_mouse_down(MouseButton::Right, move |event, window, cx| {
             overlay::menu(event.position, edit_actions(&own), window, cx);
-        })
+        });
+    touch.attach(whole)
 }
 
 impl Render for EditsPage {
@@ -121,8 +136,12 @@ impl Render for EditsPage {
             (store.edits.clone(), store.exports.clone())
         };
         let width = f32::from(window.viewport_size().width) - theme::RAIL - 2. * theme::GUTTER;
-        let start = |name: &'static str, about: &'static str, picture: &'static str, size| {
-            div()
+        let mut nth = 0;
+        let mut start = |name: &'static str, about: &'static str, picture: &'static str, size| {
+            nth += 1;
+            let touch = motion::touch(&name.into(), window, cx);
+            let (hover, press) = (touch.hover, touch.press);
+            let whole = div()
                 .id(name)
                 .flex_1()
                 .h(px(104.))
@@ -130,25 +149,40 @@ impl Render for EditsPage {
                 .flex()
                 .items_center()
                 .gap(px(14.))
-                .rounded(theme::CARD_CORNER)
-                .bg(theme::panel())
-                .border_1()
-                .border_color(theme::line())
                 .cursor_pointer()
-                .hover(|s| s.bg(theme::control()).border_color(theme::line_strong()))
                 .child(
                     div()
+                        .absolute()
+                        .inset(px(-3. * hover + 4. * press))
+                        .rounded(theme::CARD_CORNER)
+                        .bg(theme::mix(theme::panel(), theme::control(), hover))
+                        .border_1()
+                        .border_color(theme::mix(
+                            theme::line(),
+                            theme::accent().opacity(0.8),
+                            hover,
+                        ))
+                        .shadow(theme::lift(hover)),
+                )
+                .child(
+                    div()
+                        .relative()
                         .size(px(48.))
                         .flex_none()
                         .flex()
                         .items_center()
                         .justify_center()
                         .rounded(px(12.))
-                        .bg(theme::accent().opacity(0.13))
-                        .child(icon(picture, 25., theme::accent())),
+                        .bg(theme::accent().opacity(0.13 + 0.09 * hover))
+                        .child(scaled(
+                            icon(picture, 25., theme::accent()),
+                            1. + 0.16 * hover - 0.2 * press,
+                        )),
                 )
                 .child(
                     div()
+                        .relative()
+                        .left(px(2. * hover))
                         .min_w_0()
                         .child(heading(name).text_size(px(14.)))
                         .child(
@@ -162,7 +196,8 @@ impl Render for EditsPage {
                 .on_click(move |_, window, cx| match size {
                     Some(size) => editor::start(size, window, cx),
                     None => editor::montage_of_best(window, cx),
-                })
+                });
+            touch.attach(whole).arrive(nth, window, cx)
         };
         let starts = div()
             .mt(px(18.))
@@ -194,7 +229,10 @@ impl Render for EditsPage {
             ));
         let count = ((width + 16.) / 276.).floor().max(1.);
         let card = ((width + 16.) / count - 16.).floor();
-        let cards = edits.iter().map(|edit| edit_card(edit, card, window, cx));
+        let cards = edits
+            .iter()
+            .enumerate()
+            .map(|(index, edit)| edit_card(edit, card, window, cx).arrive(5 + index, window, cx));
         let cards: Vec<_> = cards.collect();
         let files = exports.iter().take(30).map(|export| {
             let (file, shown, id) = (export.file.clone(), export.file.clone(), export.id);

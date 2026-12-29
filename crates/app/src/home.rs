@@ -2,6 +2,7 @@
 
 use crate::cards::{self, Options, clip_card};
 use crate::controls::{Button, heading, icon, nothing, pill};
+use crate::motion::{self, Arrive, SLOW, SMOOTH};
 use crate::pictures::{self, Kind as Loaded};
 use crate::scroller::Scroller;
 use crate::shell::{self, Place};
@@ -31,7 +32,7 @@ pub fn outcome_color(outcome: Outcome) -> Hsla {
 }
 
 /// The last match, large, over a soft version of its best picture.
-fn last_match(found: &Match, width: f32, window: &mut Window, cx: &mut App) -> Div {
+fn last_match(found: &Match, width: f32, window: &mut Window, cx: &mut App) -> Stateful<Div> {
     const HEIGHT: f32 = 264.;
     let mut best: Vec<&Clip> = found.clips.iter().collect();
     best.sort_by_key(|clip| std::cmp::Reverse(clip.score()));
@@ -79,6 +80,16 @@ fn last_match(found: &Match, width: f32, window: &mut Window, cx: &mut App) -> D
             )
     };
     let share = (heads * 100).checked_div(kills).unwrap_or(0);
+    // The numbers count up when the page comes in.
+    let mut count = |name: &'static str, to: usize| {
+        let at = motion::follow_from((name, 9usize), 0., to as f32, SLOW, window, cx);
+        at.round() as usize
+    };
+    let (clips, shown_kills, share) = (
+        count("clips", found.clips.len()),
+        count("kills", kills),
+        count("share", share),
+    );
     let (watch, montage) = (ids.clone(), ids.clone());
     let words = div()
         .absolute()
@@ -120,14 +131,18 @@ fn last_match(found: &Match, width: f32, window: &mut Window, cx: &mut App) -> D
                 .mt(px(18.))
                 .flex()
                 .gap(px(26.))
-                .child(fact(
-                    "film-strip-fill",
-                    found.clips.len().to_string(),
-                    "Clips",
-                ))
+                .child(fact("film-strip-fill", clips.to_string(), "Clips"))
                 .when(kills > 0, |s| {
-                    s.child(fact("skull-fill", kills.to_string(), "Kills in clips"))
-                        .child(fact("crosshair-fill", format!("{share}%"), "Headshots"))
+                    s.child(fact(
+                        "skull-fill",
+                        shown_kills.to_string(),
+                        "Kills in clips",
+                    ))
+                    .child(fact(
+                        "crosshair-fill",
+                        format!("{share}%"),
+                        "Headshots",
+                    ))
                 }),
         )
         .child(div().flex_1())
@@ -153,8 +168,16 @@ fn last_match(found: &Match, width: f32, window: &mut Window, cx: &mut App) -> D
                         .on_click(move |_, window, cx| editor::montage(&montage, window, cx)),
                 ),
         );
-    // The best pictures stand in a fan on the right.
+    // The best pictures stand in a fan on the right. It opens when the page comes in, and leans
+    // to where the mouse is.
     let shown = if width > 980. { 3 } else { 2 };
+    let open = motion::follow_from("fan", 0., 1., SMOOTH, window, cx);
+    let mouse = window.use_keyed_state("mouse", cx, |_, _| (0f32, 0f32));
+    let toward = *mouse.read(cx);
+    let lean = (
+        motion::follow("lean x", toward.0, SMOOTH, window, cx),
+        motion::follow("lean y", toward.1, SMOOTH, window, cx),
+    );
     let stack = best
         .iter()
         .take(shown)
@@ -163,14 +186,21 @@ fn last_match(found: &Match, width: f32, window: &mut Window, cx: &mut App) -> D
         .map(|(index, clip)| {
             let shrink = 1. - 0.13 * index as f32;
             let (w, h) = ((336. * shrink).round(), (189. * shrink).round());
-            let right = 34. + index as f32 * 92.;
+            let own = ElementId::from(("best", index));
+            let touch = motion::touch(&own, window, cx);
+            // Pictures in front move further than those behind them.
+            let depth = 9. - 3. * index as f32;
+            let right = 34. + index as f32 * (92. * open + 10. * touch.hover);
+            let right = right - depth * lean.0;
+            let up = 7. * touch.hover - 4. * touch.press - 0.6 * depth * lean.1;
             let (id, list) = (clip.id, ids.clone());
             let file = cards::poster(clip);
-            div()
-                .id(("best", index))
+            let picture = div()
+                .id(own)
                 .absolute()
                 .right(px(right))
-                .top(px((HEIGHT - h) / 2.))
+                .top(px((HEIGHT - h) / 2. - up))
+                .opacity(open)
                 .rounded(theme::CARD_CORNER)
                 .shadow(theme::shadow())
                 .cursor_pointer()
@@ -187,13 +217,18 @@ fn last_match(found: &Match, width: f32, window: &mut Window, cx: &mut App) -> D
                         .absolute()
                         .inset_0()
                         .rounded(theme::CARD_CORNER)
-                        .bg(black().opacity(0.26 * index as f32))
-                        .border_1()
-                        .border_color(white().opacity(0.12)),
+                        .bg(black().opacity(0.26 * index as f32 * (1. - touch.hover)))
+                        .border_2()
+                        .border_color(theme::mix(
+                            white().opacity(0.12),
+                            theme::accent(),
+                            touch.hover,
+                        )),
                 )
                 .on_click(move |_, window, cx| {
                     shell::open_clip(id, list.clone(), None, window, cx);
-                })
+                });
+            touch.attach(picture)
         });
     let stack: Vec<_> = stack.collect();
     let corner = px(18.);
@@ -202,7 +237,33 @@ fn last_match(found: &Match, width: f32, window: &mut Window, cx: &mut App) -> D
         linear_color_stop(rgba(0x0b0c0ef2), 0.),
         linear_color_stop(rgba(0x0b0c0e66), 1.),
     );
+    let place: Rc<std::cell::Cell<Bounds<Pixels>>> = Rc::default();
+    let (measure, away) = (place.clone(), mouse.clone());
     div()
+        .id("last match")
+        .on_mouse_move(move |event, _, cx| {
+            let area = place.get();
+            let at = event.position - area.center();
+            let part = |at: Pixels, whole: Pixels| 2. * f32::from(at) / f32::from(whole).max(1.);
+            let now = (part(at.x, area.size.width), part(at.y, area.size.height));
+            mouse.update(cx, |mouse, cx| {
+                *mouse = (now.0.clamp(-1., 1.), now.1.clamp(-1., 1.));
+                cx.notify();
+            });
+        })
+        .on_hover(move |over, _, cx| {
+            if !over {
+                away.update(cx, |mouse, cx| {
+                    *mouse = (0., 0.);
+                    cx.notify();
+                });
+            }
+        })
+        .child(
+            canvas(move |bounds, _, _| measure.set(bounds), |_, _, _, _| ())
+                .absolute()
+                .inset_0(),
+        )
         .relative()
         .w(px(width))
         .h(px(HEIGHT))
@@ -220,6 +281,7 @@ fn clip_row(
     clips: &[(&Match, &Clip)],
     width: f32,
     ranked: bool,
+    first: usize,
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
@@ -230,6 +292,7 @@ fn clip_row(
     let cards = clips.iter().take(count as usize).enumerate();
     let cards = cards.map(|(index, (found, clip))| {
         let options = Options {
+            scope: if ranked { "best" } else { "recent" },
             list: list.clone(),
             ..Default::default()
         };
@@ -248,6 +311,7 @@ fn clip_row(
             .relative()
             .child(clip_card(found, clip, card, options, window, cx))
             .children(number)
+            .arrive(first + index, window, cx)
     });
     let cards: Vec<_> = cards.collect();
     div().mt(px(14.)).flex().gap(px(GAP)).children(cards)
@@ -286,8 +350,14 @@ impl Render for HomePage {
         recent.sort_by_key(|(_, clip)| std::cmp::Reverse((clip.created, clip.id)));
         let mut best: Vec<_> = all().filter(|(_, clip)| clip.score() >= 20).collect();
         best.sort_by_key(|(_, clip)| std::cmp::Reverse(clip.score()));
-        let section = |title: &'static str, about: &'static str, place: Place| {
+        let section = |title: &'static str,
+                       about: &'static str,
+                       place: Place,
+                       index: usize,
+                       window: &Window,
+                       cx: &App| {
             div()
+                .arrive(index, window, cx)
                 .mt(px(34.))
                 .flex()
                 .items_end()
@@ -310,7 +380,14 @@ impl Render for HomePage {
             });
             let row: Vec<_> = row.collect();
             div()
-                .child(section("Keep editing", "Your latest edits", Place::Edits))
+                .child(section(
+                    "Keep editing",
+                    "Your latest edits",
+                    Place::Edits,
+                    10,
+                    window,
+                    cx,
+                ))
                 .child(div().mt(px(14.)).flex().gap(px(16.)).children(row))
         });
         let content = div()
@@ -318,16 +395,26 @@ impl Render for HomePage {
             .pt(px(22.))
             .pb(px(40.))
             .children(games::hint(cx))
-            .child(last_match(last, width, window, cx))
-            .child(section("Recent clips", "The newest first", Place::Library))
-            .child(clip_row(&recent, width, false, window, cx))
+            .child(last_match(last, width, window, cx).arrive(0, window, cx))
+            .child(section(
+                "Recent clips",
+                "The newest first",
+                Place::Library,
+                2,
+                window,
+                cx,
+            ))
+            .child(clip_row(&recent, width, false, 3, window, cx))
             .when(best.len() > 3, |s| {
                 s.child(section(
                     "Best of all",
                     "By kills, headshots and what you like",
                     Place::Stats,
+                    7,
+                    window,
+                    cx,
                 ))
-                .child(clip_row(&best, width, true, window, cx))
+                .child(clip_row(&best, width, true, 8, window, cx))
             })
             .children(edits);
         div().size_full().child(Scroller::new("home", content))

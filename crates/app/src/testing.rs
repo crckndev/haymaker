@@ -1,10 +1,12 @@
 //! Only for tests. Puts the window where it disturbs nobody and steers it from standard input.
 //!
 //! `--beside-main` opens it on another monitor than the main one, without taking the focus.
+//! `--unseen` leaves it where it would open, but never shows it. It reads the same commands.
 //! `--out-of-sight` opens it outside of every monitor and reads commands:
 //! `size W H`, `move X Y`, `click X Y [right|double]`, `drag X Y X Y`, `press X Y`, `release X Y`,
 //! `pull X Y`, `wheel X Y LINES`, `key NAME`, `type TEXT`, `wait MS`, `shot FILE.png`,
-//! `film FOLDER MS` (while the next commands run), `state`, `quit`
+//! `film FOLDER MS` (while the next commands run), `state`, `put X Y W H`,
+//! `where`, `quit`
 
 use capture::{Limit, Source, WindowCapture};
 use futures::StreamExt;
@@ -27,6 +29,7 @@ enum Place {
     #[default]
     Normal,
     BesideMain,
+    Unseen,
     OutOfSight,
 }
 
@@ -41,6 +44,7 @@ impl Test {
     pub fn takes(&mut self, arg: &OsStr) -> bool {
         self.place = match arg.to_str() {
             Some("--beside-main") => Place::BesideMain,
+            Some("--unseen") => Place::Unseen,
             Some("--out-of-sight") => Place::OutOfSight,
             _ => return false,
         };
@@ -50,6 +54,13 @@ impl Test {
     pub fn adjust(&mut self, options: WindowOptions, cx: &App) -> WindowOptions {
         if self.place == Place::Normal {
             return options;
+        }
+        if self.place == Place::Unseen {
+            return WindowOptions {
+                focus: false,
+                show: false,
+                ..options
+            };
         }
         if options.kind == WindowKind::PopUp {
             self.size = Some((424, 1080));
@@ -84,6 +95,10 @@ impl Test {
             return;
         }
         let (handle, place) = (window_handle(window).0 as isize, self.place);
+        if place == Place::Unseen {
+            HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
+            return steer(describe, handle, window, cx);
+        }
         let size = self.size.unwrap_or((1360, 860));
         // Once the window is complete, so it hears about its new size.
         cx.spawn(async move |_| {
@@ -228,6 +243,21 @@ fn steer(
                     ["size", ..] => {
                         let wanted = size(place(1).x, place(1).y);
                         let _ = cx.update(|window, _| window.resize(wanted));
+                    }
+                    ["put", ..] => unsafe {
+                        let (at, size) = (place(1), place(3));
+                        let whole = |n: Pixels| f32::from(n) as i32;
+                        let (x, y) = (whole(at.x), whole(at.y));
+                        let flags = SWP_NOACTIVATE | SWP_NOZORDER;
+                        let window = HWND(handle as *mut _);
+                        let _ =
+                            SetWindowPos(window, None, x, y, whole(size.x), whole(size.y), flags);
+                    },
+                    ["where"] => {
+                        let _ = cx.update(|window, cx| {
+                            let screen = window.display(cx).map(|d| d.bounds());
+                            println!("{:?} on {screen:?}", window.window_bounds());
+                        });
                     }
                     ["move", ..] => inputs.push(moved(place(1), None)),
                     ["press", ..] => {

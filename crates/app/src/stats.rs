@@ -3,6 +3,7 @@
 use crate::controls::{heading, icon, nothing, title};
 use crate::home::outcome_color;
 use crate::library_page::game_symbol;
+use crate::motion::{self, Arrive};
 use crate::scroller::Scroller;
 use crate::shell;
 use crate::store::{store, unix_time};
@@ -41,13 +42,14 @@ fn panel(name: &'static str, about: &'static str, content: impl IntoElement) -> 
 }
 
 /// Lines with a bar each, the longest first.
-fn bars(rows: Vec<(SharedString, usize, Option<Hsla>, SharedString)>) -> Div {
+fn bars(rows: Vec<(SharedString, usize, Option<Hsla>, SharedString)>, grown: &[f32]) -> Div {
     let most = rows.iter().map(|row| row.1).max().unwrap_or(1).max(1) as f32;
     let rows = rows
         .into_iter()
         .enumerate()
         .map(|(index, (name, value, color, text))| {
             let search = name.to_string();
+            let grown = grown[index.min(grown.len() - 1)];
             div()
                 .id(("bar", index))
                 .h(px(32.))
@@ -65,7 +67,7 @@ fn bars(rows: Vec<(SharedString, usize, Option<Hsla>, SharedString)>) -> Div {
                         .child(
                             div()
                                 .h_full()
-                                .w(relative((value as f32 / most).max(0.02)))
+                                .w(relative((value as f32 / most * grown).max(0.02)))
                                 .rounded_full()
                                 .bg(color.unwrap_or(theme::accent())),
                         ),
@@ -85,7 +87,9 @@ fn bars(rows: Vec<(SharedString, usize, Option<Hsla>, SharedString)>) -> Div {
 }
 
 impl Render for StatsPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Bars grow one after the other when the page comes in.
+        let grown: Vec<f32> = (0..15).map(|n| motion::arrived(n, window, cx)).collect();
         let entity = store(cx);
         let store = entity.read(cx);
         let clips: Vec<&Clip> = store.clips().map(|(_, c)| c).collect();
@@ -109,6 +113,7 @@ impl Render for StatsPage {
         };
         let (won, lost) = (decided(Outcome::Won), decided(Outcome::Lost));
         let length: u64 = clips.iter().map(|c| u64::from(c.kept_ms())).sum();
+        let counting = grown[4];
         let tile = |picture: &'static str, value: String, name: &'static str| {
             div()
                 .flex_1()
@@ -128,16 +133,21 @@ impl Render for StatsPage {
                 )
                 .child(div().truncate().text_color(theme::text_muted()).child(name))
         };
+        let up = |value: usize| (value as f32 * counting).round() as usize;
         let part = |a: usize, b: usize| {
             let share = (a * 100).checked_div(b);
-            share.map_or_else(|| "–".into(), |share| format!("{share}%"))
+            share.map_or_else(|| "–".into(), |share| format!("{}%", up(share)))
         };
         let tiles = div()
             .mt(px(18.))
             .flex()
             .gap(px(14.))
-            .child(tile("film-strip-fill", clips.len().to_string(), "Clips"))
-            .child(tile("skull-fill", kills.to_string(), "Kills in clips"))
+            .child(tile(
+                "film-strip-fill",
+                up(clips.len()).to_string(),
+                "Clips",
+            ))
+            .child(tile("skull-fill", up(kills).to_string(), "Kills in clips"))
             .child(tile("crosshair-fill", part(heads, kills), "Headshots"))
             .child(tile("trophy-fill", part(won, won + lost), "Matches won"))
             .child(tile(
@@ -178,7 +188,7 @@ impl Render for StatsPage {
                     div()
                         .w_full()
                         .max_w(px(26.))
-                        .h(px((count as f32 / most * 110.).max(4.)))
+                        .h(px((count as f32 / most * 110. * grown[index / 2]).max(4.)))
                         .rounded(px(5.))
                         .bg(if count > 0 {
                             theme::accent()
@@ -294,23 +304,33 @@ impl Render for StatsPage {
             .pt(px(18.))
             .pb(px(40.))
             .child(title("Stats"))
-            .child(tiles)
-            .child(line().child(panel("Clips per day", "The last three weeks", columns)))
+            .child(tiles.arrive(1, window, cx))
             .child(
                 line()
-                    .child(panel(
-                        "Weapons",
-                        "Kills in your clips",
-                        bars(weapons.collect()),
-                    ))
-                    .child(panel("Maps", "Matches with clips", bars(maps.collect()))),
+                    .child(panel("Clips per day", "The last three weeks", columns))
+                    .arrive(3, window, cx),
             )
             .child(
                 line()
+                    .arrive(5, window, cx)
+                    .child(panel(
+                        "Weapons",
+                        "Kills in your clips",
+                        bars(weapons.collect(), &grown),
+                    ))
+                    .child(panel(
+                        "Maps",
+                        "Matches with clips",
+                        bars(maps.collect(), &grown),
+                    )),
+            )
+            .child(
+                line()
+                    .arrive(7, window, cx)
                     .child(panel(
                         "Moments",
                         "What you clip most",
-                        bars(moments.collect()),
+                        bars(moments.collect(), &grown),
                     ))
                     .child(panel("Games", "Clips and the space they take", games)),
             );

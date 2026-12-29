@@ -4,6 +4,7 @@ use crate::cards::{self, Options, clip_card};
 use crate::controls::{Button, Segments, Select, Slider, icon, nothing, pill, title};
 use crate::grid::Grid;
 use crate::home::outcome_color;
+use crate::motion::{self, Arrive, LIVELY, SMOOTH};
 use crate::overlay::{self};
 use crate::scroller::{Scroll, bar};
 use crate::shell::{self};
@@ -118,6 +119,10 @@ pub struct LibraryPage {
     /// What the filters leave.
     shown: Rc<Vec<Match>>,
     ids: Rc<Vec<i64>>,
+    /// When other clips were shown the last time, on the clock for movements.
+    changed: f64,
+    /// The width that the cards were laid out for.
+    laid: f32,
     grid: Grid,
     scroll: Scroll,
     chosen: Option<i64>,
@@ -139,6 +144,8 @@ impl LibraryPage {
             list: false,
             shown: Rc::default(),
             ids: Rc::default(),
+            changed: motion::now(),
+            laid: 0.,
             grid: Grid::new(1., 1., true, std::iter::empty()),
             scroll: Scroll::default(),
             chosen: None,
@@ -171,6 +178,7 @@ impl LibraryPage {
 
     /// Works out what to show after anything changed.
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.changed = motion::now();
         let store = store(cx);
         let found = library::filter(&store.read(cx).matches, &self.text);
         let since = self.filters.time.map(|n| unix_time() - TIMES[n].1 * 86_400);
@@ -495,6 +503,7 @@ impl LibraryPage {
                             view.update(cx, |page, cx| {
                                 page.list = index == 1;
                                 page.scroll.jump(0.);
+                                motion::enter(cx.entity_id(), (0., 22.), cx);
                                 cx.notify();
                             });
                         },
@@ -561,6 +570,7 @@ impl LibraryPage {
     fn options(&self, id: i64, cx: &mut Context<Self>) -> Options {
         let page = cx.entity();
         Options {
+            scope: "library",
             list: self.ids.clone(),
             chosen: self.chosen == Some(id),
             ticked: (!self.ticked.is_empty()).then(|| self.ticked.contains(&id)),
@@ -587,13 +597,23 @@ impl LibraryPage {
         self.grid = Grid::new(width, narrowest, grouped, groups.iter().map(Vec::len));
         let offset = self.offset(self.grid.height(), size.1, window);
         let now = unix_time();
+        // Cards glide to their new places, but stay with the edges of a window that is resized.
+        let resized = self.laid != width;
+        self.laid = width;
+        // What was not there before a change fades in. While scrolling, everything just is there.
+        let fresh = motion::now() - self.changed < 0.2 && !motion::is_new(cx);
+        let mut before = 0;
         let mut list = div();
         for index in self.grid.visible(-offset, size.1 - offset) {
             if grouped {
-                let top = offset + self.grid.heading(index);
+                let id = ElementId::from(("group", shown[index].id as usize));
+                let top = self.grid.heading(index);
+                let top = motion::glide(id, top, resized, SMOOTH, window, cx);
+                let part = motion::arrived(1 + before, window, cx);
                 list = list.child(
                     self.group_heading(&shown[index], now)
-                        .top(px(top))
+                        .top(px(offset + top + 24. * (1. - part)))
+                        .opacity(part)
                         .w(px(width)),
                 );
             }
@@ -601,10 +621,18 @@ impl LibraryPage {
                 let place = self.grid.card(index, number);
                 if offset + place.y + place.h > -20. && offset + place.y < size.1 {
                     let options = self.options(clip.id, cx);
+                    let own = |name: &'static str| (name, clip.id as usize);
+                    let x = motion::glide(own("x"), place.x, resized, SMOOTH, window, cx);
+                    let y = motion::glide(own("y"), place.y, resized, SMOOTH, window, cx);
+                    let from = if fresh { 0. } else { 1. };
+                    let there = motion::follow_from(own("there"), from, 1., SMOOTH, window, cx);
+                    let part = motion::arrived(1 + before, window, cx);
+                    before += 1;
                     let card = clip_card(found, clip, place.w, options, window, cx)
                         .absolute()
-                        .left(px(theme::BLEED + place.x))
-                        .top(px(offset + place.y));
+                        .opacity(part * there)
+                        .left(px(theme::BLEED + x))
+                        .top(px(offset + y + 26. * (1. - part)));
                     list = list.child(card);
                 }
             }
@@ -654,11 +682,13 @@ impl LibraryPage {
                 window,
                 cx,
             );
+            let part = motion::arrived(1 + index - first, window, cx);
             let line = div()
                 .id(("line", id as u64))
                 .absolute()
+                .opacity(part)
                 .left(px(theme::BLEED))
-                .top(px(offset + index as f32 * LINE))
+                .top(px(offset + index as f32 * LINE + 20. * (1. - part)))
                 .w(px(width))
                 .h(px(LINE - 4.))
                 .px(px(8.))
@@ -816,16 +846,17 @@ impl LibraryPage {
     }
 
     /// What can be done with the ticked clips.
-    fn tray(&self, cx: &mut Context<Self>) -> Option<Div> {
+    fn tray(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         if self.ticked.is_empty() {
             return None;
         }
+        let below = motion::follow_from("tray", 80., 0., LIVELY, window, cx);
         let ids = self.current();
         let (edit, album, star, trash) = (ids.clone(), ids.clone(), ids.clone(), ids.clone());
         Some(
             div()
                 .absolute()
-                .bottom(px(20.))
+                .bottom(px(20. - below))
                 .left_0()
                 .right_0()
                 .flex()
@@ -904,6 +935,7 @@ pub fn game_symbol(game: &Game) -> &'static str {
         Game::CounterStrike2 => "crosshair-fill",
         Game::RainbowSixSiege => "shield-fill",
         Game::Fortnite => "lightning-fill",
+        Game::Other(name) if name == "Desktop" => "monitor-fill",
         Game::Other(_) => "game-controller-fill",
     }
 }
@@ -977,7 +1009,7 @@ impl Render for LibraryPage {
                 p.ticked = Rc::new(p.ids.iter().copied().collect());
                 cx.notify();
             }))
-            .child(self.tools(cx))
+            .child(self.tools(cx).arrive(0, window, cx))
             .child(
                 div()
                     .id("clips")
@@ -995,7 +1027,7 @@ impl Render for LibraryPage {
                     .child(content)
                     .children(handle),
             )
-            .children(self.tray(cx))
+            .children(self.tray(window, cx))
             .on_drop(cx.listener(|_, paths: &ExternalPaths, _, cx| {
                 exports::import(paths.paths().to_vec(), cx);
             }))

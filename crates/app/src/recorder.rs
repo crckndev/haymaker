@@ -1,7 +1,7 @@
 //! The connection to the recorder, which is a program of its own: its state, and what it saved.
 
 use crate::overlay::{self, Entry};
-use crate::store::{prefs, store};
+use crate::store::{prefs, set_prefs, store};
 use crate::{exports, format, shell, theme};
 use futures::StreamExt;
 use gpui::*;
@@ -64,6 +64,7 @@ impl Status {
             Some(told) if told.recording_ms.is_some() => ("record-fill", theme::red()),
             Some(told) => match told.state {
                 State::Waiting => ("game-controller-fill", theme::text_muted()),
+                State::Replay if told.desktop => ("monitor-fill", theme::green()),
                 State::Replay => ("broadcast-fill", theme::green()),
                 State::Paused => ("pause-fill", theme::text_muted()),
                 State::Trouble => ("warning-circle-fill", theme::red()),
@@ -111,6 +112,7 @@ impl Status {
         }
         match told.state {
             State::Waiting => "Waiting for a game".into(),
+            State::Replay if told.desktop => "Clipping your desktop".into(),
             State::Replay => told.game.clone().unwrap_or_else(|| "Ready".into()),
             State::Paused => "Paused".into(),
             State::Trouble => "Not recording".into(),
@@ -266,8 +268,11 @@ impl Recorder {
     fn heard(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Status(told) => {
-                let before = self.told.as_ref().map(|t| t.state);
-                let begins = before == Some(State::Waiting) && told.state == State::Replay;
+                // The desktop is not a game, and makes room for one.
+                let waited = |t: &Told| t.state == State::Waiting || t.desktop;
+                let begins = self.told.as_ref().is_some_and(waited)
+                    && told.state == State::Replay
+                    && !told.desktop;
                 (self.told, self.since) = (Some(told), Some(Instant::now()));
                 if begins {
                     cx.defer(close_for_game);
@@ -340,6 +345,77 @@ pub fn turn_on(cx: &mut App) {
     }
 }
 
+/// A name for a screen that people recognize.
+pub fn screen_name(screen: &gpu::Screen, all: &[gpu::Screen]) -> String {
+    let main = all.iter().find(|s| s.main).map_or(0, |s| s.corner.0);
+    let side = if screen.main {
+        "Main screen"
+    } else if screen.corner.0 < main {
+        "Left screen"
+    } else if screen.corner.0 > main {
+        "Right screen"
+    } else {
+        "Other screen"
+    };
+    format!("{side}, {}×{}", screen.size.0, screen.size.1)
+}
+
+/// Starts or stops keeping the last minutes of a screen.
+fn clip_desktop(on: bool, screen: Option<String>, cx: &mut App) {
+    set_prefs(cx, move |s| {
+        s.recording.desktop = on;
+        if screen.is_some() {
+            s.recording.screen = screen;
+        }
+    });
+    let recording = &prefs(cx).recording;
+    let text = match (on, prefs(cx).keys.clip) {
+        (false, _) => "Your desktop is not recorded any more".into(),
+        (true, Some(key)) => format!(
+            "{key} now saves the last {} of your desktop",
+            format::seconds(recording.clip)
+        ),
+        (true, None) => "The last minutes of your desktop are kept".into(),
+    };
+    overlay::note(if on { "monitor-fill" } else { "monitor-bold" }, text, cx);
+}
+
+/// Clipping a whole screen while no game runs.
+fn desktop(cx: &App) -> Vec<Entry> {
+    let recording = &prefs(cx).recording;
+    let (on, chosen) = (recording.desktop, recording.screen.clone());
+    let stop = || {
+        Entry::new("Stop clipping my desktop", |_, cx| {
+            clip_desktop(false, None, cx);
+        })
+        .icon("stop")
+    };
+    let screens = gpu::screens();
+    if screens.len() < 2 {
+        let start = Entry::new("Clip my desktop", |_, cx| clip_desktop(true, None, cx));
+        return vec![if on { stop() } else { start.icon("monitor") }];
+    }
+    let known = screens.iter().any(|s| Some(&s.id) == chosen.as_ref());
+    let mut entries = vec![Entry::heading("Clip my desktop")];
+    // The main one first, because it is what most people want.
+    let sorted = screens.iter().filter(|s| s.main);
+    let sorted = sorted.chain(screens.iter().filter(|s| !s.main));
+    for screen in sorted {
+        let own = Some(&screen.id) == chosen.as_ref() || !known && screen.main;
+        let id = screen.id.clone();
+        let name = screen_name(screen, &screens);
+        entries.push(
+            Entry::new(name, move |_, cx| clip_desktop(true, Some(id.clone()), cx))
+                .icon("monitor")
+                .checked(on && own),
+        );
+    }
+    if on {
+        entries.push(stop());
+    }
+    entries
+}
+
 /// What can be done right now, for the menu at the top.
 pub fn entries(cx: &App) -> Vec<Entry> {
     let Some(told) = recorder(cx).read(cx).told.clone() else {
@@ -349,6 +425,10 @@ pub fn entries(cx: &App) -> Vec<Entry> {
         Entry::new(label, move |_, cx| ask(cx, &request)).icon(picture)
     };
     let mut entries = Vec::new();
+    if told.game.is_none() || told.desktop {
+        entries.extend(desktop(cx));
+        entries.push(Entry::heading(""));
+    }
     if matches!(told.state, State::Replay) {
         let lengths = &prefs(cx).recording;
         for seconds in [lengths.clip, lengths.long_clip] {

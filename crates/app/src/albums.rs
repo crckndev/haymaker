@@ -2,6 +2,7 @@
 
 use crate::cards::{self, Dragged, Options, clip_card};
 use crate::controls::{Button, heading, icon, nothing, title};
+use crate::motion::{self, Arrive};
 use crate::overlay::{self, Entry};
 use crate::pictures::{self, Kind as Loaded};
 use crate::scroller::Scroller;
@@ -139,8 +140,11 @@ impl Render for AlbumsPage {
         let Some(album) = open else {
             let count = ((width + 16.) / 276.).floor().max(1.);
             let card = ((width + 16.) / count - 16.).floor();
-            let cards = albums.iter().map(|album| {
+            let cards = albums.iter().enumerate().map(|(index, album)| {
                 let id = album.id;
+                let own = ElementId::from(("album", id as u64));
+                let touch = motion::touch(&own, window, cx);
+                let up = 5. * touch.hover - 4. * touch.press;
                 let clips: Vec<&Clip> = album
                     .clips
                     .iter()
@@ -148,11 +152,26 @@ impl Render for AlbumsPage {
                     .map(|(_, c)| c)
                     .collect();
                 let entries = album.clone();
-                div()
-                    .id(("album", id as u64))
+                let whole = div()
+                    .id(own)
                     .w(px(card))
                     .cursor_pointer()
-                    .child(album_cover(&clips, card, window, cx))
+                    .child(
+                        div()
+                            .relative()
+                            .top(px(-up))
+                            .rounded(theme::CARD_CORNER)
+                            .shadow(theme::lift(touch.hover))
+                            .child(album_cover(&clips, card, window, cx))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .rounded(theme::CARD_CORNER)
+                                    .border_2()
+                                    .border_color(theme::accent().opacity(0.9 * touch.hover)),
+                            ),
+                    )
                     .child(
                         div()
                             .mt(px(10.))
@@ -172,7 +191,8 @@ impl Render for AlbumsPage {
                     .on_click(move |_, window, cx| shell::go(Place::Album(id), window, cx))
                     .on_mouse_down(MouseButton::Right, move |event, window, cx| {
                         overlay::menu(event.position, album_actions(&entries), window, cx);
-                    })
+                    });
+                touch.attach(whole).arrive(1 + index, window, cx)
             });
             let cards: Vec<_> = cards.collect();
             let new = Button::new("new", "New album")
@@ -210,13 +230,14 @@ impl Render for AlbumsPage {
         let count = ((width + 16.) / 296.).floor().max(1.);
         let card = ((width + 16.) / count - 16.).floor();
         let id = album.id;
-        let cards = clips.iter().map(|(found, clip)| {
+        let cards = clips.iter().enumerate().map(|(index, (found, clip))| {
             let options = Options {
+                scope: "album",
                 list: ids.clone(),
                 album: Some(id),
                 ..Default::default()
             };
-            clip_card(found, clip, card, options, window, cx)
+            clip_card(found, clip, card, options, window, cx).arrive(1 + index, window, cx)
         });
         let cards: Vec<_> = cards.collect();
         let (play, montage, entries) = (ids.clone(), ids.clone(), album.clone());

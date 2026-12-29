@@ -114,6 +114,33 @@ pub fn shadow() -> Vec<BoxShadow> {
     vec![part(12., 32., 0.45), part(2., 6., 0.3)]
 }
 
+/// Under a card that comes closer, from 0 to 1.
+pub fn lift(strength: f32) -> Vec<BoxShadow> {
+    let part = |color: Hsla, y: f32, blur: f32| BoxShadow {
+        color: color.opacity(strength.clamp(0., 1.)),
+        offset: point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(0.),
+        inset: false,
+    };
+    vec![
+        part(hsla(0., 0., 0., 0.55), 14., 34.),
+        part(accent().opacity(0.2), 2., 24.),
+    ]
+}
+
+/// Light that falls from something in the accent color, from 0 to 1.
+pub fn glow(strength: f32) -> Vec<BoxShadow> {
+    let part = |y: f32, blur: f32, part: f32| BoxShadow {
+        color: accent().opacity(part * strength.clamp(0., 1.)),
+        offset: point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(0.),
+        inset: false,
+    };
+    vec![part(4., 22., 0.42), part(0., 5., 0.2)]
+}
+
 /// Around whatever the keyboard is on.
 pub fn ring() -> Vec<BoxShadow> {
     let part = |color, spread| BoxShadow {
