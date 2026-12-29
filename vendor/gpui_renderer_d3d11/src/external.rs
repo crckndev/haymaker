@@ -20,6 +20,9 @@ use windows::core::Interface;
 /// Texture numbers from here on belong to the application. The atlas never gets this far.
 const FIRST: u32 = 1 << 30;
 
+/// More than a player rotates through, so none is opened twice.
+const KEPT: usize = 4;
+
 struct Opened {
     handle: isize,
     view: ID3D11ShaderResourceView,
@@ -82,6 +85,10 @@ pub fn set_external_image(image: ImageId, shared_texture: isize) -> Result<()> {
         height: DevicePixels(desc.Height as i32),
     };
     let view = view.context("view of a shared texture")?;
+    // A player that changes its picture size comes back with new textures. Let go of old ones.
+    if external.opened.len() >= KEPT {
+        external.opened.remove(0);
+    }
     external.opened.push(Opened { handle: shared_texture, view, size });
     external.current = external.opened.len() - 1;
     Ok(())

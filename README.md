@@ -22,6 +22,14 @@ version is picked up from `rust-toolchain.toml`.
 `cargo xtask audit` checks the repository, or any files you name, for personal details and
 secrets.
 
+## Trying the interface
+
+The recorder does not feed the interface yet. `tools/samples` makes a library of drawn clips to
+look at. It needs an NVIDIA card and `ffmpeg`.
+
+    cargo run --release -p samples -- library FOLDER
+    cargo run --release -p app -- FOLDER
+
 ## Measuring
 
 `tools/bench` runs a stand-in game that keeps the GPU busy, switches the recorder on and off in

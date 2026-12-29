@@ -193,6 +193,9 @@ impl<S: FnMut(Packet)> Nvenc<S> {
     /// Finds a picture that is free to draw into, or `None` when the encoder is behind.
     pub fn acquire(&mut self) -> Result<Option<usize>> {
         self.collect(0)?;
+        if self.outputs.iter().all(|output| output.busy) {
+            return Ok(None);
+        }
         let latest = self.latest;
         let Some(index) =
             (0..self.inputs.len()).find(|&i| self.inputs[i].uses == 0 && Some(i) != latest)
