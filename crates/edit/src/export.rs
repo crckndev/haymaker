@@ -1,5 +1,6 @@
 //! Turns an edit into a video file, with whatever video chip the PC has.
 
+use crate::copy::copy;
 use crate::model::*;
 use crate::render::{Canvas, Renderer};
 use crate::sound::Mixer;
@@ -19,6 +20,9 @@ const SOUND: u32 = 192_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Limit {
+    /// As good as the footage. A clip that was only cut is copied without any loss. For
+    /// everything else the encoder gets far more than the footage has.
+    Original,
     /// Bits per second for the picture.
     Bitrate(u32),
     /// Bytes for the whole file, which are never exceeded.
@@ -81,6 +85,25 @@ fn sound_rate(limit: Limit, length: Time) -> u32 {
     }
 }
 
+/// Bits per second that keep everything that is visible in the footage of a project.
+pub fn original_rate(project: &Project, (width, height): (u32, u32), fps: u32) -> u32 {
+    let items = project.tracks.iter().flat_map(|t| &t.items);
+    let rates = items.filter_map(|item| match &item.content {
+        Content::Video(v) if v.full > 0 => {
+            let bytes = std::fs::metadata(&v.file).map_or(0, |m| m.len());
+            // A larger picture than the footage needs more, a smaller one less.
+            let larger = f64::from(width) * f64::from(height)
+                / (f64::from(v.size.0) * f64::from(v.size.1)).max(1.);
+            Some(bytes as f64 * 8. * SECOND as f64 / v.full as f64 * larger.max(0.25))
+        }
+        _ => None,
+    });
+    // Encoding a second time costs a little every time, unless there is plenty of room.
+    let footage = rates.fold(0f64, f64::max) * 1.8;
+    let pixels = f64::from(width) * f64::from(height) * f64::from(fps);
+    footage.max(pixels * 0.2).clamp(8e6, 160e6) as u32
+}
+
 /// Makes the file. `progress` gets numbers from 0 to 1 and returns whether to go on.
 pub fn export(
     gpu: &Gpu,
@@ -93,7 +116,25 @@ pub fn export(
     let (from, to) = settings.range.unwrap_or((0, project.length()));
     let length = (to - from).max(project.frame());
     let half = settings.file.with_extension("part.mp4");
+    if settings.limit == Limit::Original && settings.range.is_none() {
+        let copied = copy(gpu, project, &half, &mut progress);
+        if !matches!(copied, Ok(true)) {
+            let _ = std::fs::remove_file(&half);
+        }
+        if copied? {
+            let bytes = std::fs::metadata(&half).map_or(0, |m| m.len());
+            std::fs::rename(&half, &settings.file)
+                .map_err(|_| Error::Unsupported("writing to that folder"))?;
+            progress(1.);
+            return Ok(ExportReport {
+                bytes,
+                length,
+                took: started.elapsed(),
+            });
+        }
+    }
     let mut rate = match settings.limit {
+        Limit::Original => original_rate(project, settings.size, settings.fps),
         Limit::Bitrate(rate) => rate,
         Limit::Size(bytes) => {
             let sound = f64::from(sound_rate(settings.limit, length));

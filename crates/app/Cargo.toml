@@ -30,5 +30,6 @@ media.workspace = true
 raw-window-handle = "0.6"
 serde_json.workspace = true
 settings.workspace = true
+sound.workspace = true
 unicode-segmentation = "1"
 windows.workspace = true

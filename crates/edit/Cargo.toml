@@ -10,11 +10,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+encode.workspace = true
 gpu.workspace = true
 icons.workspace = true
 image.workspace = true
 media.workspace = true
 mp4.workspace = true
+sound.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 windows.workspace = true

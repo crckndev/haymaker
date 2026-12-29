@@ -38,6 +38,8 @@ pub struct WindowCapture {
     held: Option<Direct3D11CaptureFrame>,
     /// Whether this Windows version honours a minimum gap.
     pub has_min_interval: bool,
+    /// Whether Windows leaves out the frame that it draws around captured windows.
+    pub is_borderless: bool,
 }
 
 impl WindowCapture {
@@ -72,7 +74,7 @@ impl WindowCapture {
         let ticks = windows::Foundation::TimeSpan::from_micros(gap.as_micros() as i64);
         let has_min_interval = session.SetMinUpdateInterval(ticks).is_ok();
         // Both are missing on older versions, where the defaults have to do.
-        let _ = session.SetIsBorderRequired(false);
+        let is_borderless = session.SetIsBorderRequired(false).is_ok();
         let _ = session.SetIsCursorCaptureEnabled(false);
         session.StartCapture()?;
         Ok(Self {
@@ -84,7 +86,12 @@ impl WindowCapture {
             limit,
             held: None,
             has_min_interval,
+            is_borderless,
         })
+    }
+
+    pub fn show_cursor(&self, shown: bool) {
+        let _ = self.session.SetIsCursorCaptureEnabled(shown);
     }
 
     pub fn size(&self) -> (u32, u32) {

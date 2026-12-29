@@ -27,14 +27,14 @@ use windows::core::w;
 /// Heights to choose from. For upright videos it is the width.
 const HEIGHTS: [u32; 6] = [2160, 1440, 1080, 720, 540, 480];
 const RATES: [u32; 3] = [30, 60, 120];
-/// Size limits in megabytes, and who has them.
+/// Size limits in megabytes.
 const SIZES: [(u32, &str); 6] = [
     (10, "10 MB"),
-    (20, "20 MB, Discord"),
-    (50, "50 MB, Nitro Basic"),
+    (20, "20 MB"),
+    (50, "50 MB"),
     (100, "100 MB"),
     (200, "200 MB"),
-    (500, "500 MB, Nitro"),
+    (500, "500 MB"),
 ];
 
 #[derive(Default)]
@@ -251,10 +251,10 @@ impl Exports {
                 if job.copy {
                     copy_file(&file);
                     let text = format!(
-                        "Copied, {}. Press Ctrl V in Discord.",
+                        "Copied, {}. Paste it anywhere.",
                         format::bytes(report.bytes)
                     );
-                    overlay::note("discord-logo-fill", text, cx);
+                    overlay::note("check-circle-fill", text, cx);
                 } else {
                     let show = move |_: &mut Window, cx: &mut App| cx.reveal_path(&file);
                     overlay::note_with(
@@ -563,44 +563,56 @@ fn clip_project(id: i64, cx: &App) -> Option<Project> {
     Some(project)
 }
 
-/// Makes a file that fits a size limit and puts it on the clipboard.
-fn copy_with_limit(id: i64, megabytes: u32, cx: &mut App) {
+/// Makes a file with one sound track and puts it on the clipboard. Without a limit, the picture
+/// stays exactly as it was recorded.
+fn copy_with(id: i64, megabytes: Option<u32>, cx: &mut App) {
     let Some(project) = clip_project(id, cx) else {
         return;
     };
-    let bytes = u64::from(megabytes) * 1_000_000;
     let source = project.width.min(project.height);
-    let (height, fps, _) = edit::fitting(bytes, project.length(), source, project.fps);
-    let name = file_name(&format!("{} {megabytes} MB", project.name));
+    let (mut height, mut fps, mut limit) = (source, project.fps, Limit::Original);
+    let mut name = project.name.clone();
+    if let Some(megabytes) = megabytes {
+        let bytes = u64::from(megabytes) * 1_000_000;
+        (height, fps, _) = edit::fitting(bytes, project.length(), source, project.fps);
+        limit = Limit::Size(bytes);
+        name = format!("{name} {megabytes} MB");
+        overlay::note(
+            "copy",
+            format!("Making a {height}p file under {megabytes} MB…"),
+            cx,
+        );
+    }
     let settings = ExportSettings {
-        file: free_file(&folder(cx), &name, "mp4"),
+        file: free_file(&folder(cx), &file_name(&name), "mp4"),
         size: sized(&project, height),
         fps,
-        // Short clips do not need all of it.
-        limit: Limit::Size(bytes),
+        limit,
         hevc: false,
         range: None,
     };
-    overlay::note(
-        "discord-logo-fill",
-        format!("Making a {height}p file under {megabytes} MB…"),
-        cx,
-    );
     let title = project.name.clone();
     exports(cx).update(cx, |s, cx| {
         s.add(title, Arc::new(project), settings, true, cx)
     });
 }
 
-pub fn copy_for_discord(id: i64, _: &mut Window, cx: &mut App) {
-    copy_with_limit(id, prefs(cx).editor.discord_size, cx);
+pub fn copy_clip(id: i64, _: &mut Window, cx: &mut App) {
+    let known = &prefs(cx).editor;
+    let limit = known.limit_copies.then_some(known.copy_size);
+    copy_with(id, limit, cx);
 }
 
+/// Other ways to copy a clip, for the arrow next to the button.
 pub fn sizes(id: i64) -> Vec<Entry> {
-    SIZES
-        .iter()
-        .map(|&(megabytes, name)| Entry::new(name, move |_, cx| copy_with_limit(id, megabytes, cx)))
-        .collect()
+    let mut entries = vec![
+        Entry::new("Full quality", move |_, cx| copy_with(id, None, cx)).icon("medal"),
+        Entry::heading("Smaller, with less quality"),
+    ];
+    entries.extend(SIZES.iter().map(|&(megabytes, name)| {
+        Entry::new(name, move |_, cx| copy_with(id, Some(megabytes), cx))
+    }));
+    entries
 }
 
 pub fn ask_for_clip(id: i64, window: &mut Window, cx: &mut App) {
@@ -623,12 +635,16 @@ pub fn ask_for_project(project: Arc<Project>, window: &mut Window, cx: &mut App)
         cx.subscribe(&name, |_, _, _: &Changed, cx| cx.notify())
             .detach();
         let mut dialog = Dialog {
-            preset: 0,
+            preset: if known.export_original { 0 } else { 3 },
+            aim: if known.export_original {
+                Aim::Original
+            } else {
+                Aim::Quality
+            },
             height: known.export_height,
             fps: known.export_fps,
             bitrate: known.export_bitrate.clamp(2, 100),
-            megabytes: known.discord_size,
-            by_size: false,
+            megabytes: known.copy_size,
             hevc: false,
             folder: folder(cx),
             name,
@@ -643,22 +659,30 @@ pub fn ask_for_project(project: Arc<Project>, window: &mut Window, cx: &mut App)
 
 /// Ready-made settings: name, icon, what it is for.
 const PRESETS: [(&str, &str, &str); 5] = [
-    ("My settings", "sliders-horizontal", "As in the settings"),
-    ("Discord", "discord-logo", "Fits the size limit"),
-    ("YouTube", "youtube-logo", "1440p, sharp"),
+    ("Original", "medal", "Nothing visible is lost"),
+    ("YouTube", "youtube-logo", "1440p, looks sharper there"),
     ("Shorts, TikTok", "tiktok-logo", "1080p, 60 fps"),
-    ("Best quality", "medal", "As large as it gets"),
+    ("My settings", "sliders-horizontal", "From the settings"),
+    ("Smaller file", "file-arrow-down", "Stays below a limit"),
 ];
+
+/// What decides how good the picture gets.
+#[derive(Clone, Copy, PartialEq)]
+enum Aim {
+    Original,
+    Quality,
+    Size,
+}
 
 struct Dialog {
     project: Arc<Project>,
     preset: usize,
+    aim: Aim,
     height: u32,
     fps: u32,
     /// Megabits a second.
     bitrate: u32,
     megabytes: u32,
-    by_size: bool,
     hevc: bool,
     folder: PathBuf,
     name: Entity<TextField>,
@@ -669,18 +693,12 @@ impl Dialog {
     fn use_preset(&mut self, preset: usize, cx: &mut Context<Self>) {
         self.preset = preset;
         let known = prefs(cx).editor.clone();
-        (self.by_size, self.hevc) = (false, false);
+        (self.aim, self.hevc) = (Aim::Quality, false);
         match preset {
-            1 => {
-                self.by_size = true;
-                self.megabytes = known.discord_size;
-            }
-            2 => (self.height, self.fps, self.bitrate) = (1440, 60, 40),
-            3 => (self.height, self.fps, self.bitrate) = (1080, 60, 18),
-            4 => {
-                (self.height, self.fps, self.bitrate) =
-                    (self.source_height().max(1080), self.project.fps, 80)
-            }
+            0 => self.aim = Aim::Original,
+            1 => (self.height, self.fps, self.bitrate) = (1440, self.project.fps.max(60), 60),
+            2 => (self.height, self.fps, self.bitrate) = (1080, 60, 30),
+            4 => (self.aim, self.megabytes) = (Aim::Size, known.copy_size),
             _ => {
                 (self.height, self.fps, self.bitrate) =
                     (known.export_height, known.export_fps, known.export_bitrate)
@@ -700,44 +718,58 @@ impl Dialog {
     }
 
     fn settings(&self, cx: &App) -> ExportSettings {
-        let length = self.project.length();
-        let (mut height, mut fps, mut limit) = (
-            self.height,
-            self.fps,
-            Limit::Bitrate(self.bitrate * 1_000_000),
-        );
-        if self.by_size {
-            let bytes = u64::from(self.megabytes) * 1_000_000;
-            (height, fps, _) = edit::fitting(
-                bytes,
-                length,
-                self.project
-                    .width
-                    .min(self.project.height)
-                    .max(self.source_height()),
-                self.fps.max(30),
-            );
-            limit = Limit::Size(bytes);
-        }
+        let source = self.source_height();
+        let (height, fps, limit) = match self.aim {
+            Aim::Original => (source, self.project.fps, Limit::Original),
+            Aim::Quality => (
+                self.height,
+                self.fps,
+                Limit::Bitrate(self.bitrate * 1_000_000),
+            ),
+            Aim::Size => {
+                let bytes = u64::from(self.megabytes) * 1_000_000;
+                let (height, fps, _) =
+                    edit::fitting(bytes, self.project.length(), source, self.project.fps);
+                (height, fps, Limit::Size(bytes))
+            }
+        };
         let name = file_name(&self.name.read(cx).text());
+        let hevc = self.hevc && self.aim != Aim::Original;
         ExportSettings {
             file: free_file(&self.folder, &name, "mp4"),
             size: sized(&self.project, height),
             fps,
             limit,
-            hevc: self.hevc,
+            hevc,
             range: None,
         }
     }
 
     /// Bytes that the file will have, more or less.
-    fn estimate(&self) -> u64 {
+    fn estimate(&self, settings: &ExportSettings) -> u64 {
         let seconds = self.project.length() as f64 / 1e6;
-        if self.by_size {
-            let limit = f64::from(self.megabytes) * 1e6;
-            return limit.min(seconds * 60e6 / 8.) as u64;
+        let with = |rate: f64| (seconds * (rate + 192_000.) / 8.) as u64;
+        match settings.limit {
+            Limit::Size(bytes) => bytes.min(with(60e6)),
+            Limit::Bitrate(rate) => with(f64::from(rate)),
+            Limit::Original => {
+                // An exact copy is as large as its part of the clip.
+                let part = edit::untouched(&self.project).and_then(|item| match &item.content {
+                    Content::Video(v) => {
+                        let bytes = std::fs::metadata(&v.file).ok()?.len();
+                        Some((bytes as f64 * v.span as f64 / v.full.max(1) as f64) as u64)
+                    }
+                    _ => None,
+                });
+                part.unwrap_or_else(|| {
+                    with(f64::from(edit::original_rate(
+                        &self.project,
+                        settings.size,
+                        settings.fps,
+                    )))
+                })
+            }
         }
-        (seconds * (f64::from(self.bitrate) * 1e6 + 192_000.) / 8.) as u64
     }
 
     fn draw_picture(&mut self, cx: &mut Context<Self>) {
@@ -787,7 +819,6 @@ impl Dialog {
 
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = self.settings(cx);
-        let copy = self.by_size && self.preset == 1;
         let (project, name) = (
             self.project.clone(),
             self.name.read(cx).text().trim().to_owned(),
@@ -801,7 +832,7 @@ impl Dialog {
             pictures::free(picture, cx);
         }
         overlay::close(window, cx);
-        exports(cx).update(cx, |s, cx| s.add(name, project, settings, copy, cx));
+        exports(cx).update(cx, |s, cx| s.add(name, project, settings, false, cx));
         overlay::note(
             "export-fill",
             "Exporting. You can go on in the meantime.",
@@ -905,33 +936,26 @@ impl Render for Dialog {
                     .h(px(h * part))
                     .child(pictures::paint(image, 0, px(6.)))
             }));
-        let size = if self.by_size {
-            let slider = me.clone();
-            let known = SIZES.iter().position(|s| s.0 == self.megabytes);
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(
-                    Select::new(
-                        "limit",
-                        SIZES.map(|s| s.1),
-                        known,
-                        set(|dialog, n| dialog.megabytes = SIZES[n].0),
-                    )
-                    .width(190.),
+        let slider = me.clone();
+        let known = SIZES.iter().position(|s| s.0 == self.megabytes);
+        let quality = match self.aim {
+            Aim::Original => div().text_color(theme::text_muted()).child(
+                if edit::untouched(&self.project).is_some() {
+                    "The recorded picture is copied exactly"
+                } else {
+                    "So much data that no difference is visible"
+                },
+            ),
+            Aim::Size => div().child(
+                Select::new(
+                    "limit",
+                    SIZES.map(|s| s.1),
+                    known,
+                    set(|dialog, n| dialog.megabytes = SIZES[n].0),
                 )
-                .when(known.is_none(), |s| {
-                    s.child(format!("{} MB", self.megabytes))
-                })
-                .child(
-                    div()
-                        .w(px(0.))
-                        .children(Some(slider).filter(|_| false).map(|_| div())),
-                )
-        } else {
-            let slider = me.clone();
-            div()
+                .width(150.),
+            ),
+            Aim::Quality => div()
                 .flex_1()
                 .flex()
                 .items_center()
@@ -957,7 +981,7 @@ impl Render for Dialog {
                         .w(px(72.))
                         .text_size(px(12.))
                         .child(format!("{} Mbit/s", self.bitrate)),
-                )
+                ),
         };
         let heights = HEIGHTS.map(|h| format!("{h}p"));
         let options = div()
@@ -988,79 +1012,75 @@ impl Render for Dialog {
                     ),
             ))
             .child(field(
-                "Limit",
+                "Quality",
                 Segments::new(
                     "by",
-                    [("By quality", None), ("By file size", None)],
-                    usize::from(self.by_size),
-                    set(|dialog, n| dialog.by_size = n == 1),
+                    [("Original", None), ("Choose", None), ("File size", None)],
+                    match self.aim {
+                        Aim::Original => 0,
+                        Aim::Quality => 1,
+                        Aim::Size => 2,
+                    },
+                    set(|dialog, n| dialog.aim = [Aim::Original, Aim::Quality, Aim::Size][n]),
                 ),
             ))
             .child(field(
-                if self.by_size { "At most" } else { "Quality" },
-                size,
+                if self.aim == Aim::Size { "At most" } else { "" },
+                quality,
             ))
             .child(field(
                 "Picture",
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(if self.by_size {
-                        div()
-                            .child(format!(
-                                "{}×{}, {} fps",
-                                settings.size.0, settings.size.1, settings.fps
-                            ))
-                            .into_any_element()
-                    } else {
-                        div()
-                            .flex()
-                            .gap(px(8.))
-                            .child(
-                                Select::new(
-                                    "height",
-                                    heights,
-                                    HEIGHTS.iter().position(|h| *h == self.height),
-                                    set(|dialog, n| dialog.height = HEIGHTS[n]),
-                                )
-                                .width(104.),
+                if self.aim == Aim::Quality {
+                    div()
+                        .flex()
+                        .gap(px(8.))
+                        .child(
+                            Select::new(
+                                "height",
+                                heights,
+                                HEIGHTS.iter().position(|h| *h == self.height),
+                                set(|dialog, n| dialog.height = HEIGHTS[n]),
                             )
-                            .child(
-                                Select::new(
-                                    "rate",
-                                    RATES.map(|r| format!("{r} fps")),
-                                    RATES.iter().position(|r| *r == self.fps),
-                                    set(|dialog, n| dialog.fps = RATES[n]),
-                                )
-                                .width(104.),
+                            .width(104.),
+                        )
+                        .child(
+                            Select::new(
+                                "rate",
+                                RATES.map(|r| format!("{r} fps")),
+                                RATES.iter().position(|r| *r == self.fps),
+                                set(|dialog, n| dialog.fps = RATES[n]),
                             )
-                            .into_any_element()
-                    }),
+                            .width(104.),
+                        )
+                } else {
+                    div().child(format!(
+                        "{}×{}, {} fps",
+                        settings.size.0, settings.size.1, settings.fps
+                    ))
+                },
             ))
-            .child(field(
-                "Format",
-                Segments::new(
-                    "codec",
-                    [("H.264, plays everywhere", None), ("H.265, smaller", None)],
-                    usize::from(self.hevc),
-                    set(|dialog, n| dialog.hevc = n == 1),
-                ),
-            ));
+            .when(self.aim != Aim::Original, |s| {
+                s.child(field(
+                    "Format",
+                    Segments::new(
+                        "codec",
+                        [("H.264, plays everywhere", None), ("H.265, smaller", None)],
+                        usize::from(self.hevc),
+                        set(|dialog, n| dialog.hevc = n == 1),
+                    ),
+                ))
+            });
         let length = (self.project.length() / 1000) as u32;
-        let about = if self.by_size {
-            format!(
-                "{} long, at most {} MB",
-                format::length(length),
-                self.megabytes
-            )
-        } else {
-            format!(
-                "{} long, about {}",
-                format::length(length),
-                format::bytes(self.estimate())
-            )
-        };
+        let bytes = format::bytes(self.estimate(&settings));
+        let about = format!(
+            "{} long, {} {bytes}",
+            format::length(length),
+            if self.aim == Aim::Size {
+                "at most"
+            } else {
+                "about"
+            }
+        );
         overlay::dialog_box(760., "Export")
             .child(div().flex().gap(px(8.)).children(presets))
             .child(div().flex().gap(px(22.)).child(picture).child(options))

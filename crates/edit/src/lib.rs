@@ -1,6 +1,6 @@
 //! Edits: what they are made of, how they look and sound, and how they become a video file.
 
-mod effects;
+mod copy;
 mod export;
 mod files;
 pub mod model;
@@ -13,8 +13,9 @@ mod source;
 mod speech;
 mod text;
 
-pub use effects::{SoundEffect, samples as effect_samples, sound_effects};
-pub use export::{ExportReport, ExportSettings, Limit, export, fitting};
+pub use ::sound::{SoundEffect, samples as effect_samples, sound_effects};
+pub use copy::untouched;
+pub use export::{ExportReport, ExportSettings, Limit, export, fitting, original_rate};
 pub use files::{Beats, FileInfo, filmstrip, find_beats, find_speech, probe, waveform};
 pub use montage::{MontageOptions, Pace, montage};
 pub use ops::SHORTEST;

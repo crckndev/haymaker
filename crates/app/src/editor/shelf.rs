@@ -13,7 +13,6 @@ use library::{Clip, Kind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use windows::Win32::Foundation::HANDLE;
-use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{FOLDERID_Music, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
 use windows::core::PCWSTR;
@@ -98,8 +97,6 @@ pub struct Shelf {
     audio: usize,
     /// Songs from the user's music folder, once the list was opened.
     songs: Option<Vec<PathBuf>>,
-    /// The sound that is being played as a sample. Windows reads from this memory.
-    playing: Option<Vec<u8>>,
     /// Effects go onto the chosen clip, or get a block of their own.
     own_block: bool,
     look: usize,
@@ -124,7 +121,6 @@ impl Shelf {
             all_clips: false,
             audio: 0,
             songs: None,
-            playing: None,
             own_block: false,
             look: 0,
             listening: None,
@@ -135,51 +131,18 @@ impl Shelf {
         if let Some(listening) = self.listening.take() {
             listening.stop.store(true, Ordering::Relaxed);
         }
-        self.quiet();
+        ::sound::quiet();
     }
 
     /// Effects from the panel go onto the chosen clip from now on.
     pub fn on_clips(&mut self) {
         self.own_block = false;
     }
-
-    fn quiet(&mut self) {
-        if self.playing.take().is_some() {
-            let _ = unsafe { PlaySoundW(PCWSTR::null(), None, SND_NODEFAULT) };
-        }
-    }
-
-    fn play(&mut self, name: &str) {
-        self.quiet();
-        let Some(samples) = edit::effect_samples(name) else {
-            return;
-        };
-        let data: Vec<u8> = samples
-            .iter()
-            .flat_map(|s| ((s * 0.7 * 32767.) as i16).to_le_bytes())
-            .collect();
-        let mut wave = Vec::with_capacity(data.len() + 44);
-        let rate = media::RATE;
-        wave.extend(b"RIFF");
-        wave.extend((data.len() as u32 + 36).to_le_bytes());
-        wave.extend(b"WAVEfmt ");
-        wave.extend(16u32.to_le_bytes());
-        wave.extend([1, 0, 2, 0]);
-        wave.extend(rate.to_le_bytes());
-        wave.extend((rate * 4).to_le_bytes());
-        wave.extend([4, 0, 16, 0]);
-        wave.extend(b"data");
-        wave.extend((data.len() as u32).to_le_bytes());
-        wave.extend(data);
-        let flags = SND_MEMORY | SND_ASYNC | SND_NODEFAULT;
-        let _ = unsafe { PlaySoundW(PCWSTR(wave.as_ptr().cast()), None, flags) };
-        self.playing = Some(wave);
-    }
 }
 
 impl Drop for Shelf {
     fn drop(&mut self) {
-        self.quiet();
+        ::sound::quiet();
     }
 }
 
@@ -933,7 +896,7 @@ impl Editor {
                 .on_click(cx.listener(move |editor, _, _, cx| {
                     cx.stop_propagation();
                     if !cx.global::<Silent>().0 {
-                        editor.shelf.play(id);
+                        ::sound::play(id, 0.7);
                     }
                 }));
             list = list.child(

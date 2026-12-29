@@ -1325,18 +1325,16 @@ impl Viewer {
                     .gap(px(2.))
                     .child(
                         div().flex_1().child(
-                            Button::new("copy", "Copy for Discord")
-                                .icon("discord-logo-fill")
+                            Button::new("copy", "Copy clip")
+                                .icon("copy-bold")
                                 .main()
                                 .large()
                                 .wide()
-                                .on_click(move |_, window, cx| {
-                                    exports::copy_for_discord(id, window, cx)
-                                }),
+                                .on_click(move |_, window, cx| exports::copy_clip(id, window, cx)),
                         ),
                     )
                     .child(
-                        Button::icon_only("sizes", "caret-down-bold", "Pick a size")
+                        Button::icon_only("sizes", "caret-down-bold", "Other ways to copy")
                             .main()
                             .large()
                             .on_click(move |event, window, cx| {

@@ -1195,8 +1195,13 @@ impl Editor {
                     .text_color(theme::text_muted())
                     .child(self.track_name(index)),
             )
+            // Above the name, which would have to be cut off otherwise.
             .child(
                 div()
+                    .absolute()
+                    .right(px(4.))
+                    .rounded(px(7.))
+                    .group_hover("head", |s| s.bg(theme::panel()))
                     .flex()
                     .when(height > 60., |s| s.flex_col())
                     .when(visual && height < 60., |s| {

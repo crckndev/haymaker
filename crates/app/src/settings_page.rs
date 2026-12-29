@@ -807,10 +807,16 @@ impl SettingsPage {
     fn editor(&self, cx: &mut Context<Self>) -> Vec<Div> {
         let s = prefs(cx).editor.clone();
         vec![
-            section(
-                "New exports",
-                vec![
-                    choose(
+            section("New exports", {
+                let mut rows = vec![switch(
+                    "original",
+                    "As good as the clips",
+                    "Same resolution and frame rate, and nothing visible is lost. Clips that were only cut are copied exactly",
+                    s.export_original,
+                    |s, on| s.editor.export_original = on,
+                )];
+                if !s.export_original {
+                    rows.push(choose(
                         "height",
                         "Resolution",
                         "",
@@ -822,16 +828,16 @@ impl SettingsPage {
                         ],
                         s.export_height,
                         |s, v| s.editor.export_height = v,
-                    ),
-                    choose(
+                    ));
+                    rows.push(choose(
                         "efps",
                         "Pictures per second",
                         "",
                         vec![(30, "30"), (60, "60"), (120, "120")],
                         s.export_fps,
                         |s, v| s.editor.export_fps = v,
-                    ),
-                    slide(
+                    ));
+                    rows.push(slide(
                         "ebit",
                         "Quality",
                         "",
@@ -839,14 +845,26 @@ impl SettingsPage {
                             s.export_bitrate as f32,
                             format!("{} Mbit/s", s.export_bitrate),
                         ),
-                        4. ..=80.,
+                        4. ..=100.,
                         2.,
                         |s, v| s.editor.export_bitrate = v as u32,
-                    ),
-                    choose(
-                        "discord",
-                        "Size for Discord",
-                        "Free accounts can send 20 MB, with Nitro 500 MB",
+                    ));
+                }
+                rows
+            }),
+            section("Copying clips", {
+                let mut rows = vec![switch(
+                    "limit",
+                    "Keep copies below a size limit",
+                    "For chats that refuse large files. The picture gets worse, so this is off unless you want it",
+                    s.limit_copies,
+                    |s, on| s.editor.limit_copies = on,
+                )];
+                if s.limit_copies {
+                    rows.push(choose(
+                        "size",
+                        "Limit",
+                        "Discord takes 20 MB without Nitro and 500 MB with it",
                         vec![
                             (10, "10 MB"),
                             (20, "20 MB"),
@@ -854,11 +872,12 @@ impl SettingsPage {
                             (100, "100 MB"),
                             (500, "500 MB"),
                         ],
-                        s.discord_size,
-                        |s, v| s.editor.discord_size = v,
-                    ),
-                ],
-            ),
+                        s.copy_size,
+                        |s, v| s.editor.copy_size = v,
+                    ));
+                }
+                rows
+            }),
             section(
                 "While editing",
                 vec![

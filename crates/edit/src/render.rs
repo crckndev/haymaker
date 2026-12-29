@@ -674,12 +674,7 @@ impl Renderer {
     }
 
     /// The picture of a text or shape, made again only when something about it changed.
-    fn drawing(
-        &mut self,
-        item: &Item,
-        now: Time,
-        pose: &Pose,
-    ) -> Result<(View, (f32, f32), f32)> {
+    fn drawing(&mut self, item: &Item, now: Time, pose: &Pose) -> Result<(View, (f32, f32), f32)> {
         // Drawn a little too large instead of again for every step of a growing title.
         let step = (pose.scale.abs().max(0.05).log2() * 2.).ceil();
         let scale = 2f32.powf(step / 2.).clamp(0.05, 8.);

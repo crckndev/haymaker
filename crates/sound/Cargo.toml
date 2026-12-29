@@ -1,0 +1,15 @@
+[package]
+name = "sound"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gpu.workspace = true
+windows.workspace = true
+windows-core = "=0.101.0"

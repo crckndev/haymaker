@@ -6,7 +6,7 @@
 
 mod sys;
 
-use crate::{Packet, Settings};
+use crate::{Encoder, Packet, Settings};
 use gpu::{Error, Gpu, Nv12Texture, Result};
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -286,6 +286,43 @@ impl<S: FnMut(Packet)> Nvenc<S> {
             self.collect(100)?;
         }
         Ok(self.stats.clone())
+    }
+}
+
+impl<S: FnMut(Packet)> Encoder for Nvenc<S> {
+    fn acquire(&mut self) -> Result<Option<usize>> {
+        self.acquire()
+    }
+
+    fn picture(&self, index: usize) -> &Nv12Texture {
+        self.picture(index)
+    }
+
+    fn submit(&mut self, index: usize, frame: u64) -> Result<()> {
+        self.submit(index, frame)
+    }
+
+    fn repeat(&mut self, frame: u64) -> Result<()> {
+        self.repeat(frame)
+    }
+
+    fn skip(&mut self) {
+        self.skip();
+    }
+
+    fn skipped(&self) -> u64 {
+        self.stats.skipped
+    }
+
+    fn finish(&mut self) -> Result<()> {
+        while !self.jobs.is_empty() {
+            self.collect(100)?;
+        }
+        Ok(())
+    }
+
+    fn name(&self) -> String {
+        "NVIDIA NVENC".into()
     }
 }
 

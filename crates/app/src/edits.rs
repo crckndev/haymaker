@@ -170,7 +170,7 @@ impl Render for EditsPage {
             .gap(px(12.))
             .child(start(
                 "Video",
-                "16:9 for YouTube and Discord",
+                "16:9 for YouTube and chats",
                 "monitor-fill",
                 Some((1920, 1080)),
             ))
@@ -298,7 +298,7 @@ impl Render for EditsPage {
                 .child(
                     div()
                         .text_color(theme::text_muted())
-                        .child("Drag one straight into Discord or a folder."),
+                        .child("Drag one straight into a chat or a folder."),
                 )
                 .child(div().mt(px(10.)).children(files))
             });

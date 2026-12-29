@@ -1,5 +1,6 @@
 //! Reading, showing and summarizing recorded video.
 
+mod aac;
 mod audio;
 mod decode;
 mod picture;
@@ -7,6 +8,7 @@ mod player;
 mod preview;
 mod scale;
 
+pub use aac::Aac;
 pub use audio::{AudioReader, RATE};
 pub use decode::{Decoded, VideoReader};
 pub use picture::PictureChain;

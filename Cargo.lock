@@ -150,6 +150,7 @@ dependencies = [
  "raw-window-handle",
  "serde_json",
  "settings",
+ "sound",
  "unicode-segmentation",
  "windows 0.101.0",
 ]
@@ -1009,6 +1010,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 name = "edit"
 version = "0.0.0"
 dependencies = [
+ "encode",
  "gpu",
  "icons",
  "image",
@@ -1016,6 +1018,7 @@ dependencies = [
  "mp4",
  "serde",
  "serde_json",
+ "sound",
  "windows 0.101.0",
  "windows-core 0.101.0",
  "windows-numerics 0.101.0",
@@ -1054,6 +1057,24 @@ name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
+
+[[package]]
+name = "engine"
+version = "0.0.0"
+dependencies = [
+ "capture",
+ "encode",
+ "gpu",
+ "image",
+ "link",
+ "media",
+ "mp4",
+ "serde",
+ "serde_json",
+ "settings",
+ "sound",
+ "windows 0.101.0",
+]
 
 [[package]]
 name = "enumn"
@@ -2579,6 +2600,16 @@ name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
+
+[[package]]
+name = "link"
+version = "0.0.0"
+dependencies = [
+ "gpu",
+ "serde",
+ "serde_json",
+ "windows 0.101.0",
+]
 
 [[package]]
 name = "link-section"
@@ -4400,6 +4431,15 @@ checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sound"
+version = "0.0.0"
+dependencies = [
+ "gpu",
+ "windows 0.101.0",
+ "windows-core 0.101.0",
 ]
 
 [[package]]

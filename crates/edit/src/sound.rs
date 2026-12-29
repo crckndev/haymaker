@@ -1,6 +1,5 @@
 //! Mixes the sound of an edit, 48 000 times a second, in stereo.
 
-use crate::effects;
 use crate::model::*;
 use gpu::Result;
 use media::{AudioReader, RATE};
@@ -206,7 +205,7 @@ fn parts(project: &Project) -> impl Iterator<Item = Part<'_>> {
                 Content::Sound(s) => {
                     let (source, stream) = match &s.source {
                         SoundSource::File(file, stream) => (Source::File(file), *stream),
-                        SoundSource::Effect(name) => match effects::samples(name) {
+                        SoundSource::Effect(name) => match ::sound::samples(name) {
                             Some(samples) => (Source::Memory(samples), 0),
                             None => return Vec::new(),
                         },

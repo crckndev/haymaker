@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::sync::{Arc, LazyLock, Mutex};
+use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+use windows::core::PCWSTR;
 
 const RATE: f32 = 48_000.;
 
@@ -75,6 +77,49 @@ pub fn samples(id: &str) -> Option<Arc<[f32]>> {
     let samples: Arc<[f32]> = make(id, length).into();
     made.insert(id.to_owned(), samples.clone());
     Some(samples)
+}
+
+/// What is being played. Windows reads from this memory until it is done.
+static PLAYING: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+
+/// Plays an effect on the default device, and stops the one before.
+pub fn play(id: &str, volume: f32) {
+    let Some(samples) = samples(id) else {
+        return;
+    };
+    let volume = volume.clamp(0., 1.) * 32767.;
+    let data: Vec<u8> = samples
+        .iter()
+        .flat_map(|s| ((s * volume) as i16).to_le_bytes())
+        .collect();
+    let rate = RATE as u32;
+    let mut wave = Vec::with_capacity(data.len() + 44);
+    wave.extend(b"RIFF");
+    wave.extend((data.len() as u32 + 36).to_le_bytes());
+    wave.extend(b"WAVEfmt ");
+    wave.extend(16u32.to_le_bytes());
+    // Plain samples, two channels.
+    wave.extend([1, 0, 2, 0]);
+    wave.extend(rate.to_le_bytes());
+    wave.extend((rate * 4).to_le_bytes());
+    wave.extend([4, 0, 16, 0]);
+    wave.extend(b"data");
+    wave.extend((data.len() as u32).to_le_bytes());
+    wave.extend(data);
+    quiet();
+    let flags = SND_MEMORY | SND_ASYNC | SND_NODEFAULT;
+    let mut playing = PLAYING.lock().unwrap();
+    let wave = playing.insert(wave);
+    let _ = unsafe { PlaySoundW(PCWSTR(wave.as_ptr().cast()), None, flags) };
+}
+
+/// Stops what `play` started.
+pub fn quiet() {
+    let mut playing = PLAYING.lock().unwrap();
+    if playing.is_some() {
+        let _ = unsafe { PlaySoundW(PCWSTR::null(), None, SND_NODEFAULT) };
+        *playing = None;
+    }
 }
 
 struct Noise(u32);

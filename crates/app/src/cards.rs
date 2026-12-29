@@ -97,8 +97,8 @@ pub fn actions(clips: Vec<i64>, album: Option<i64>, cx: &App) -> Vec<Entry> {
     }
     if single && video {
         entries.push(
-            Entry::new("Copy for Discord", move |window, cx| {
-                exports::copy_for_discord(id, window, cx);
+            Entry::new("Copy clip", move |window, cx| {
+                exports::copy_clip(id, window, cx);
             })
             .icon("copy"),
         );
@@ -394,11 +394,11 @@ pub fn clip_card(
             .gap(px(2.))
             .when(clip.kind != Kind::Screenshot, |s| {
                 s.child(
-                    Button::icon_only("copy", "copy-bold", "Copy for Discord")
+                    Button::icon_only("copy", "copy-bold", "Copy clip")
                         .small()
                         .on_click(move |_, window, cx| {
                             cx.stop_propagation();
-                            exports::copy_for_discord(id, window, cx);
+                            exports::copy_clip(id, window, cx);
                         }),
                 )
                 .child(

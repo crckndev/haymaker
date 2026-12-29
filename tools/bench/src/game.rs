@@ -70,6 +70,8 @@ pub fn run(args: &mut Args) -> Result<()> {
     let cap: f64 = args.value("--cap", 0.0)?;
     let log = args.text("--log");
     let main_screen = args.flag("--main-screen");
+    let out_of_sight = args.flag("--out-of-sight");
+    let clicks = args.flag("--clicks").then(crate::clicks::start);
     let quit = Arc::new(AtomicBool::new(false));
     std::thread::spawn({
         let quit = quit.clone();
@@ -82,7 +84,7 @@ pub fn run(args: &mut Args) -> Result<()> {
             quit.store(true, Ordering::Relaxed);
         }
     });
-    let mut game = Game::new(main_screen)?;
+    let mut game = Game::new(main_screen || out_of_sight, out_of_sight)?;
     let loops = game.calibrate(target_ms)?;
     println!(
         "ready {} {} {loops}",
@@ -95,16 +97,21 @@ pub fn run(args: &mut Args) -> Result<()> {
     let mut modes: Vec<(i64, i32)> = Vec::new();
     let mut next = Instant::now();
     while !quit.load(Ordering::Relaxed) && game.pump() {
-        game.draw(presents.len() as u32, loops)?;
+        // The highest bit of the number is set while a click is playing.
+        let click = clicks.as_ref().is_some_and(|at| {
+            let since = clock_now() - at.load(std::sync::atomic::Ordering::Relaxed);
+            (0..500_000).contains(&since)
+        });
+        game.draw(presents.len() as u32 | u32::from(click) << 31, loops)?;
         presents.push(clock_now());
         if presents.len().is_multiple_of(32) {
             modes.extend(game.presentation_mode().map(|mode| (clock_now(), mode)));
         }
         if cap > 0.0 {
             next += Duration::from_secs_f64(1.0 / cap);
-            while Instant::now() < next {
-                std::hint::spin_loop();
-            }
+            let left = next.saturating_duration_since(Instant::now());
+            // Sleeping is not exact, but for this it does not have to be.
+            std::thread::sleep(left);
         }
     }
     if let Some(path) = log {
@@ -131,7 +138,7 @@ struct Game {
 }
 
 impl Game {
-    fn new(main_screen: bool) -> Result<Self> {
+    fn new(main_screen: bool, out_of_sight: bool) -> Result<Self> {
         unsafe {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let main = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
@@ -163,8 +170,8 @@ impl Game {
                 w!("BenchGame"),
                 w!("Bench game"),
                 WS_POPUP,
-                area.left,
-                area.top,
+                if out_of_sight { -20_000 } else { area.left },
+                if out_of_sight { -20_000 } else { area.top },
                 width,
                 height,
                 None,

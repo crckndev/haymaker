@@ -191,3 +191,63 @@ fn previews_at_full_speed() {
     println!("jumps took {waits:?} ms");
     assert!(!preview.placed().is_empty());
 }
+
+/// Cuts the clip in the middle of everything and leaves the result for a closer look.
+#[test]
+#[ignore = "needs footage"]
+fn copies_without_loss() {
+    let (file, out) = paths();
+    let gpu = gpu();
+    let info = probe(&file).unwrap();
+    for (name, from, span) in [
+        ("copy-key.mp4", 4 * SECOND, 5 * SECOND),
+        (
+            "copy-between.mp4",
+            4 * SECOND + 350_000,
+            5 * SECOND + 100_000,
+        ),
+    ] {
+        let video = Video {
+            file: file.clone(),
+            size: info.video.unwrap().0,
+            full: info.length,
+            from,
+            span,
+            streams: vec![Stream::default()],
+            ..Default::default()
+        };
+        let mut project = Project {
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            ..Default::default()
+        };
+        project.append(
+            Item {
+                length: span,
+                content: Content::Video(video),
+                ..Default::default()
+            },
+            0,
+        );
+        assert!(untouched(&project).is_some());
+        let target = out.join(name);
+        let settings = ExportSettings {
+            file: target.clone(),
+            size: (1920, 1080),
+            fps: 60,
+            limit: Limit::Original,
+            hevc: false,
+            range: None,
+        };
+        let report = export(&gpu, &project, &settings, |_| true).unwrap();
+        println!(
+            "{name}.mp4: {} KB in {:?}",
+            report.bytes / 1024,
+            report.took
+        );
+        let made = probe(&target).unwrap();
+        assert!((made.length - span).abs() < 40_000, "{} long", made.length);
+        assert_eq!(made.sounds, 1);
+    }
+}

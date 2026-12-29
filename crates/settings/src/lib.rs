@@ -365,12 +365,16 @@ impl Default for Storage {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Editor {
+    /// New exports look as good as the clips they are made of. The next three only matter
+    /// without this.
+    pub export_original: bool,
     pub export_height: u32,
     pub export_fps: u32,
     /// Megabits per second.
     pub export_bitrate: u32,
-    /// Size limit for clips copied to Discord, in megabytes.
-    pub discord_size: u32,
+    /// Make copied clips fit into `copy_size` megabytes. Without this nothing is lost.
+    pub limit_copies: bool,
+    pub copy_size: u32,
     pub snapping: bool,
     /// Preview pictures are drawn at this part of their full size.
     pub preview_scale: f32,
@@ -379,10 +383,12 @@ pub struct Editor {
 impl Default for Editor {
     fn default() -> Self {
         Self {
+            export_original: true,
             export_height: 1080,
             export_fps: 60,
             export_bitrate: 25,
-            discord_size: 20,
+            limit_copies: false,
+            copy_size: 20,
             snapping: true,
             preview_scale: 1.,
         }
@@ -417,6 +423,15 @@ impl Default for Window {
             close_for_games: true,
             timeline: 330.,
         }
+    }
+}
+
+impl Storage {
+    /// Where clips go: the chosen folder, or "Clips" among the user's videos.
+    pub fn folder(&self) -> PathBuf {
+        let home = env::var_os("USERPROFILE").map(PathBuf::from);
+        let usual = || home.unwrap_or_default().join("Videos").join("Clips");
+        self.folder.clone().unwrap_or_else(usual)
     }
 }
 

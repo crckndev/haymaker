@@ -6,6 +6,7 @@
 mod ab;
 mod args;
 mod check;
+mod clicks;
 mod game;
 mod record;
 mod usage;
@@ -16,7 +17,7 @@ use std::process::ExitCode;
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const HELP: &str = "\
-bench game    [--ms 4] [--cap FPS] [--log FILE] [--main-screen]
+bench game    [--ms 4] [--cap FPS] [--log FILE] [--clicks] [--out-of-sight] [--main-screen]
 bench record  --window HWND [--capture queue:N|gap:MS|monitor:N|screen]
               [--convert pixel|compute|video] [--preset 1-7] [--fps 60] [--out FILE] [--seconds N | --control] [--gpu-time]
 bench ab      [--ms 4] [--pairs 6] [--block 4] [--main-screen] [--run CAPTURE/CONVERT/PRESET]...
