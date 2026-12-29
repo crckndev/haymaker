@@ -100,8 +100,8 @@ pub(super) struct Auto {
     holds: Vec<Hold>,
     /// Since when the round is over.
     over: Option<i64>,
-    /// Clips whose last seconds are still being played.
-    due: Vec<(Highlight, Hold)>,
+    /// Clips whose last seconds are still being played, and the round they are from.
+    due: Vec<(Highlight, Hold, Option<u32>)>,
     /// What the last note said that came before its clip.
     told: String,
     origin: Option<Origin>,
@@ -371,11 +371,12 @@ impl Desk {
         self.auto.over = None;
         let open = std::mem::take(&mut self.auto.open);
         let holds = std::mem::take(&mut self.auto.holds);
+        let round = self.auto.current.as_ref().and_then(|c| c.info.round);
         if let Some(rules) = self.rules().filter(|_| !open.is_empty()) {
             for clip in highlights(&open, &rules) {
                 if let Some(store) = store_with(holds.iter().map(|h| &h.store), &clip) {
                     let hold = Hold::new(store, clip.from);
-                    self.auto.due.push((clip, hold));
+                    self.auto.due.push((clip, hold, round));
                 }
             }
         }
@@ -387,12 +388,12 @@ impl Desk {
     fn make_due(&mut self, now: i64) {
         let (ready, later) = std::mem::take(&mut self.auto.due)
             .into_iter()
-            .partition::<Vec<_>, _>(|(clip, _)| now > clip.to + SECOND / 5);
+            .partition::<Vec<_>, _>(|(clip, ..)| now > clip.to + SECOND / 5);
         self.auto.due = later;
         let told = std::mem::take(&mut self.auto.told);
         let mut titles = Vec::new();
-        for (clip, hold) in ready {
-            if self.make(&clip, &hold.store, &[]) {
+        for (clip, hold, round) in ready {
+            if self.make(&clip, &hold.store, round, &[]) {
                 titles.push(clip.title);
             }
         }
@@ -424,7 +425,13 @@ impl Desk {
     }
 
     /// Saves a clip. `false` if there is nothing to save, or if someone has saved it already.
-    fn make(&mut self, clip: &Highlight, store: &Arc<Mutex<Store>>, timer: &[(u32, i64)]) -> bool {
+    fn make(
+        &mut self,
+        clip: &Highlight,
+        store: &Arc<Mutex<Store>>,
+        round: Option<u32>,
+        timer: &[(u32, i64)],
+    ) -> bool {
         let (from, to, fps) = {
             let files = lock(store);
             let fps = u64::from(files.info.fps.max(1));
@@ -438,6 +445,7 @@ impl Desk {
             kind: Kind::Auto,
             title: clip.title.clone(),
             weapon: clip.weapon.clone(),
+            detail: round.map(|n| format!("round {n}")),
             ..Default::default()
         };
         let place = self.auto.current.as_ref().and_then(|c| c.info.place);
@@ -641,7 +649,7 @@ impl Desk {
         if let Some(rules) = self.rules() {
             for clip in highlights(&happened, &rules) {
                 let store = store_with(self.auto.holds.iter().map(|h| &h.store), &clip);
-                if store.is_some_and(|store| self.make(&clip, &store, &timer)) {
+                if store.is_some_and(|store| self.make(&clip, &store, replay.info.round, &timer)) {
                     titles.push(clip.title);
                 }
             }

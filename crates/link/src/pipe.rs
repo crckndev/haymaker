@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::thread::JoinHandle;
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -314,6 +315,7 @@ fn wait_for_client(pipe: &Handle) -> Result<()> {
 /// The window's end.
 pub struct Client {
     outbox: Arc<Outbox>,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl Client {
@@ -343,14 +345,25 @@ impl Client {
         };
         let outbox = Arc::new(Outbox::new()?);
         let own = outbox.clone();
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .stack_size(STACK)
             .spawn(move || {
                 let _ = talk(&pipe, &own, &mut |message| heard(Some(message)));
                 heard(None);
             })
             .map_err(|_| Error::Unsupported("another thread"))?;
-        Ok(Self { outbox })
+        Ok(Self {
+            outbox,
+            thread: Some(thread),
+        })
+    }
+
+    /// Waits until everything is sent, for programs that end right after.
+    pub fn finish(mut self) {
+        self.outbox.close();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
     }
 
     pub fn send(&self, message: &impl Serialize) {

@@ -6,7 +6,6 @@
 //! `pull X Y`, `wheel X Y LINES`, `key NAME`, `type TEXT`, `wait MS`, `shot FILE.png`,
 //! `film FOLDER MS` (while the next commands run), `state`, `quit`
 
-use crate::shell::Shell;
 use capture::{Limit, Source, WindowCapture};
 use futures::StreamExt;
 use gpu::Gpu;
@@ -34,6 +33,8 @@ enum Place {
 #[derive(Clone, Copy, Default)]
 pub struct Test {
     place: Place,
+    /// Size of the window, if it is not the large one.
+    size: Option<(i32, i32)>,
 }
 
 impl Test {
@@ -46,9 +47,12 @@ impl Test {
         true
     }
 
-    pub fn adjust(&self, options: WindowOptions, cx: &App) -> WindowOptions {
+    pub fn adjust(&mut self, options: WindowOptions, cx: &App) -> WindowOptions {
         if self.place == Place::Normal {
             return options;
+        }
+        if options.kind == WindowKind::PopUp {
+            self.size = Some((424, 1080));
         }
         let main = cx.primary_display().map(|d| d.id());
         let other = cx.displays().into_iter().find(|d| Some(d.id()) != main);
@@ -70,14 +74,20 @@ impl Test {
         self.place != Place::Normal
     }
 
-    pub fn begin(&self, root: &Entity<Shell>, window: &mut Window, cx: &mut App) {
+    pub fn begin(
+        &self,
+        describe: impl Fn(&App) -> String + 'static,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         if self.place == Place::Normal {
             return;
         }
         let (handle, place) = (window_handle(window).0 as isize, self.place);
+        let size = self.size.unwrap_or((1360, 860));
         // Once the window is complete, so it hears about its new size.
         cx.spawn(async move |_| {
-            if !move_and_show(HWND(handle as *mut _), place) {
+            if !move_and_show(HWND(handle as *mut _), place, size) {
                 eprintln!("error: no place for the window");
                 std::process::exit(1);
             }
@@ -85,7 +95,7 @@ impl Test {
         .detach();
         if place == Place::OutOfSight {
             HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
-            steer(root.clone(), handle, window, cx);
+            steer(describe, handle, window, cx);
         }
     }
 }
@@ -111,7 +121,7 @@ fn window_handle(window: &Window) -> HWND {
 }
 
 /// Moves the still hidden window, checks where it is, and only then shows it without focus.
-fn move_and_show(window: HWND, place: Place) -> bool {
+fn move_and_show(window: HWND, place: Place, (mut width, mut height): (i32, i32)) -> bool {
     let main = unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) };
     let touched = |area: &RECT| {
         let touches = |&monitor: &HMONITOR| {
@@ -125,7 +135,6 @@ fn move_and_show(window: HWND, place: Place) -> bool {
         if IsWindowVisible(window).as_bool() {
             return false;
         }
-        let (mut width, mut height) = (1360, 860);
         let (x, y) = match place {
             Place::BesideMain => {
                 let Some(other) = monitors().into_iter().find(|&m| m != main) else {
@@ -187,7 +196,12 @@ fn monitors() -> Vec<HMONITOR> {
     list
 }
 
-fn steer(root: Entity<Shell>, handle: isize, window: &mut Window, cx: &mut App) {
+fn steer(
+    describe: impl Fn(&App) -> String + 'static,
+    handle: isize,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let (send, mut lines) = futures::channel::mpsc::unbounded();
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
@@ -196,7 +210,9 @@ fn steer(root: Entity<Shell>, handle: isize, window: &mut Window, cx: &mut App) 
     });
     window
         .spawn(cx, async move |cx| {
+            let mut steered = false;
             while let Some(line) = lines.next().await {
+                steered = true;
                 let words: Vec<&str> = line.split_whitespace().collect();
                 let number = |n: usize| words.get(n).and_then(|w| w.parse::<f32>().ok());
                 let place =
@@ -282,7 +298,7 @@ fn steer(root: Entity<Shell>, handle: isize, window: &mut Window, cx: &mut App) 
                         }
                     }
                     ["state"] => {
-                        let _ = cx.update(|_, cx| println!("{}", root.read(cx).describe(cx)));
+                        let _ = cx.update(|_, cx| println!("{}", describe(cx)));
                     }
                     _ => println!("what is {line:?}?"),
                 }
@@ -290,7 +306,10 @@ fn steer(root: Entity<Shell>, handle: isize, window: &mut Window, cx: &mut App) 
                     let _ = cx.update(|window, cx| window.dispatch_event(input, cx));
                 }
             }
-            let _ = cx.update(|_, cx| cx.quit());
+            // Without any command, the window was opened by another program that closes it.
+            if steered {
+                let _ = cx.update(|_, cx| cx.quit());
+            }
         })
         .detach();
 }

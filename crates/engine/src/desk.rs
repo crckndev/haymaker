@@ -21,7 +21,7 @@ use settings::{ClipSound, Settings};
 use std::cell::RefCell;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -30,7 +30,7 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
+use windows::core::{BOOL, w};
 
 /// Messages to the hidden window.
 const NEWS: u32 = WM_APP + 1;
@@ -158,6 +158,8 @@ pub struct Desk {
     /// Since when the clip key is down.
     held: Option<Instant>,
     note: Option<Note>,
+    /// The panel over the game, which is a program of its own.
+    panel: Option<Child>,
     paused: bool,
     mic_muted: bool,
     /// How often a new window is still looked at, in case it is a game that is starting.
@@ -200,7 +202,7 @@ unsafe extern "system" fn on_message(
         ICON => {
             let what = long.0 as u32;
             if what == WM_LBUTTONUP {
-                with(|desk| desk.open_window(&[]));
+                with(|desk| drop(desk.open_window(&[])));
             } else if what == WM_RBUTTONUP {
                 with(Desk::show_menu);
             }
@@ -296,6 +298,7 @@ pub fn run(arguments: Arguments) -> gpu::Result<()> {
             keys: None,
             held: None,
             note: None,
+            panel: None,
             paused: false,
             mic_muted: false,
             looks: 0,
@@ -596,7 +599,7 @@ impl Desk {
             }
             Action::Screenshot => self.screenshot(),
             Action::MuteMic => self.mute_mic(!self.mic_muted),
-            Action::Panel => self.open_window(&["--panel"]),
+            Action::Panel => self.toggle_panel(),
         }
     }
 
@@ -1320,25 +1323,69 @@ impl Desk {
         lines.push(Line::Text(6, "Settings"));
         lines.push(Line::Text(7, "Quit"));
         match tray.menu(&lines) {
-            1 => self.open_window(&[]),
+            1 => drop(self.open_window(&[])),
             2 => self.save_clip(self.settings.recording.clip, false),
             3 if recording => self.stop_recording(),
             3 => self.start_recording(true),
             4 => self.pause(!self.paused),
             5 => self.mute_mic(!self.mic_muted),
-            6 => self.open_window(&["--page", "settings"]),
+            6 => drop(self.open_window(&["--page", "settings"])),
             7 => unsafe { PostQuitMessage(0) },
             _ => {}
         }
     }
 
     /// Opens the window, which is a program of its own.
-    fn open_window(&self, arguments: &[&str]) {
+    fn open_window(&self, arguments: &[&str]) -> Option<Child> {
         let own = std::env::current_exe().unwrap_or_default();
-        let _ = Command::new(own.with_file_name("app.exe"))
-            .args(arguments)
-            .spawn();
+        let given = &self.arguments;
+        let mut command = Command::new(own.with_file_name("app.exe"));
+        command.args(arguments).stdin(Stdio::null());
+        // Whatever this program was told about its places holds for the window as well.
+        if given.settings != Settings::default_path() {
+            command.arg("--settings").arg(&given.settings);
+        }
+        if given.pipe != crate::PIPE {
+            command.args(["--pipe", &given.pipe]);
+        }
+        if given.silent {
+            command.arg("--silent");
+        }
+        if given.out_of_sight {
+            command.arg("--out-of-sight");
+        }
+        if let Some(library) = &given.library {
+            command.arg(library);
+        }
+        let opened = command.spawn().ok()?;
+        // The key or the click was for that window, not for this program.
+        let _ = unsafe { AllowSetForegroundWindow(opened.id()) };
+        Some(opened)
     }
+
+    /// The same key opens and closes the panel over the game.
+    fn toggle_panel(&mut self) {
+        if let Some(mut open) = self.panel.take()
+            && matches!(open.try_wait(), Ok(None))
+        {
+            close_windows_of(open.id());
+            return;
+        }
+        self.panel = self.open_window(&["--panel"]);
+    }
+}
+
+/// Asks all windows of a program to close.
+fn close_windows_of(process: u32) {
+    unsafe extern "system" fn close(window: HWND, process: LPARAM) -> BOOL {
+        let mut own = 0;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut own)) };
+        if own as isize == process.0 && unsafe { IsWindowVisible(window) }.as_bool() {
+            let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        }
+        true.into()
+    }
+    let _ = unsafe { EnumWindows(Some(close), LPARAM(process as isize)) };
 }
 
 /// Where the marks of a clip are, from its start.

@@ -135,6 +135,8 @@ pub struct Trashed {
 pub struct Library {
     db: Connection,
     folder: PathBuf,
+    /// Changes when another program writes into the library.
+    version: i64,
 }
 
 impl Library {
@@ -150,10 +152,21 @@ impl Library {
         for step in VERSIONS.iter().skip(version as usize) {
             db.execute_batch(&format!("BEGIN; {step} COMMIT;"))?;
         }
-        Ok(Self {
+        let mut library = Self {
             db,
             folder: folder.to_owned(),
-        })
+            version: 0,
+        };
+        library.has_changed();
+        Ok(library)
+    }
+
+    /// Whether another program has changed something since this was asked the last time.
+    pub fn has_changed(&mut self) -> bool {
+        let read = |row: &rusqlite::Row| row.get(0);
+        let now = self.db.query_row("PRAGMA data_version", [], read);
+        let now = now.unwrap_or(self.version);
+        std::mem::replace(&mut self.version, now) != now
     }
 
     pub fn folder(&self) -> &Path {

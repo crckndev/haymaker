@@ -2,7 +2,7 @@
 
 use crate::overlay::{self, Entry};
 use crate::store::{prefs, store};
-use crate::{exports, format, theme};
+use crate::{exports, format, shell, theme};
 use futures::StreamExt;
 use gpui::*;
 use library::{Game, Kind, Marker, NewClip, NewMatch, Outcome, Track, TrackKind};
@@ -68,6 +68,28 @@ impl Status {
             },
             None => ("game-controller-fill", theme::text_faint()),
         }
+    }
+
+    /// Whether something can be saved.
+    pub fn is_ready(&self) -> bool {
+        self.told.as_ref().is_some_and(|t| t.state == State::Replay)
+    }
+
+    pub fn is_recording(&self) -> bool {
+        self.told.as_ref().is_some_and(|t| t.recording_ms.is_some())
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.told.as_ref().is_some_and(|t| t.state == State::Paused)
+    }
+
+    pub fn is_muted(&self) -> bool {
+        self.told.as_ref().is_some_and(|t| t.mic_muted)
+    }
+
+    /// Clips that are saved but not in the library yet.
+    pub fn waiting(&self) -> u32 {
+        self.told.as_ref().map_or(0, |t| t.waiting)
     }
 
     pub fn text(&self) -> String {
@@ -146,7 +168,7 @@ pub fn status(cx: &App) -> Status {
     }
 }
 
-fn ask(cx: &App, request: &Request) {
+pub fn ask(cx: &App, request: &Request) {
     if let Some(client) = &recorder(cx).read(cx).client {
         client.send(request);
     }
@@ -271,7 +293,9 @@ impl Recorder {
 
 /// The window costs memory that a game could use.
 fn close_for_game(cx: &mut App) {
-    let wanted = prefs(cx).window.close_for_games && !exports::is_busy(cx);
+    // The panel over a game is there because of the game.
+    let is_panel = !shell::is_open(cx);
+    let wanted = prefs(cx).window.close_for_games && !exports::is_busy(cx) && !is_panel;
     #[cfg(feature = "testing")]
     let wanted = wanted && !crate::testing::is_hidden();
     if wanted {

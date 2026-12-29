@@ -11,9 +11,10 @@ use crate::stats::StatsPage;
 use crate::store::{self, prefs, store};
 use crate::text_field::{Changed, Done, Leave, TextField};
 use crate::viewer::Viewer;
-use crate::{editor, exports, format, pictures, recorder, theme};
+use crate::{editor, exports, format, panel, pictures, recorder, theme};
 use gpui::prelude::*;
 use gpui::*;
+use serde::{Deserialize, Serialize};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -68,8 +69,87 @@ struct Handle(WeakEntity<Shell>);
 
 impl Global for Handle {}
 
+/// What the window should show when it opens. A second start of the program hands this over to
+/// the window that is open already.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Open {
+    /// "library", "settings" and so on.
+    pub page: Option<String>,
+    pub clip: Option<i64>,
+    pub edit: Option<i64>,
+}
+
+impl Open {
+    pub fn page(name: &str) -> Self {
+        Self {
+            page: Some(name.into()),
+            ..Self::default()
+        }
+    }
+
+    /// The same as arguments for the program.
+    pub fn arguments(&self) -> Vec<String> {
+        let page = self.page.clone().map(|p| ["--page".into(), p]);
+        let clip = self.clip.map(|id| ["--clip".into(), id.to_string()]);
+        let edit = self.edit.map(|id| ["--edit".into(), id.to_string()]);
+        [page, clip, edit].into_iter().flatten().flatten().collect()
+    }
+
+    fn place(&self) -> Option<Place> {
+        let page = self.page.as_deref().and_then(|name| {
+            Some(match name {
+                "home" => Place::Home,
+                "library" => Place::Library,
+                "albums" => Place::Albums,
+                "editor" => Place::Edits,
+                "stats" => Place::Stats,
+                "settings" => Place::Settings,
+                _ => return None,
+            })
+        });
+        let clip = self.clip.map(Place::clip);
+        clip.or(self.edit.map(Place::Editor)).or(page)
+    }
+}
+
+impl From<&Place> for Open {
+    fn from(place: &Place) -> Self {
+        match place {
+            Place::Clip(id, _) => Self {
+                clip: Some(*id),
+                ..Self::default()
+            },
+            Place::Editor(id) => Self {
+                edit: Some(*id),
+                ..Self::default()
+            },
+            Place::Home => Self::page("home"),
+            Place::Library => Self::page("library"),
+            Place::Albums | Place::Album(_) => Self::page("albums"),
+            Place::Edits => Self::page("editor"),
+            Place::Stats => Self::page("stats"),
+            Place::Settings => Self::page("settings"),
+        }
+    }
+}
+
+/// Whether this is the large window, and not the panel over a game.
+pub fn is_open(cx: &App) -> bool {
+    cx.try_global::<Handle>().is_some()
+}
+
+/// Shows what someone asked for from outside.
+pub fn open(wanted: &Open, window: &mut Window, cx: &mut App) {
+    if let Some(place) = wanted.place() {
+        go(place, window, cx);
+    }
+}
+
 /// Goes to a place, from anywhere.
 pub fn go(place: Place, window: &mut Window, cx: &mut App) {
+    if !is_open(cx) {
+        return panel::open_window(&Open::from(&place), window, cx);
+    }
     with(window, cx, move |shell, window, cx| {
         shell.go(place, None, window, cx)
     });
@@ -83,6 +163,9 @@ pub fn open_clip(
     cx: &mut App,
 ) {
     let place = Place::Clip(id, list);
+    if !is_open(cx) {
+        return go(place, window, cx);
+    }
     with(window, cx, move |shell, window, cx| {
         shell.go(place, from, window, cx)
     });
@@ -100,6 +183,9 @@ pub fn go_back(window: &mut Window, cx: &mut App) {
 }
 
 pub fn search_for(text: String, window: &mut Window, cx: &mut App) {
+    if !is_open(cx) {
+        return go(Place::Library, window, cx);
+    }
     with(window, cx, move |shell, window, cx| {
         shell
             .search
@@ -175,6 +261,13 @@ impl Shell {
         })
         .detach();
         cx.observe(&store(cx), |_, _, cx| cx.notify()).detach();
+        // The panel over a game may have changed something meanwhile.
+        cx.observe_window_activation(window, |_, window, cx| {
+            if window.is_window_active() {
+                store(cx).update(cx, |s, cx| s.catch_up(cx));
+            }
+        })
+        .detach();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let newest = store(cx)

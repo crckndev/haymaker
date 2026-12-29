@@ -150,6 +150,7 @@ dependencies = [
  "link",
  "media",
  "raw-window-handle",
+ "serde",
  "serde_json",
  "settings",
  "sound",

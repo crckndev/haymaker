@@ -97,6 +97,13 @@ impl Store {
         self.library.as_ref().map(Library::folder)
     }
 
+    /// Reads everything again if another program has changed it.
+    pub fn catch_up(&mut self, cx: &mut Context<Self>) {
+        if self.library.as_mut().is_some_and(Library::has_changed) {
+            self.reload(cx);
+        }
+    }
+
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         if let Some(library) = &self.library {
             self.matches = library.matches().unwrap_or_default();
