@@ -410,6 +410,8 @@ pub struct Window {
     pub close_for_games: bool,
     /// Height of the editor's timeline.
     pub timeline: f32,
+    /// The user does not want to be told about connecting Counter-Strike 2 any more.
+    pub cs2_hint_seen: bool,
 }
 
 impl Default for Window {
@@ -422,6 +424,7 @@ impl Default for Window {
             start_with_windows: false,
             close_for_games: true,
             timeline: 330.,
+            cs2_hint_seen: false,
         }
     }
 }

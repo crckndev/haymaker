@@ -1,6 +1,5 @@
 //! The connection to the recorder, which is a program of its own: its state, and what it saved.
 
-use crate::controls::{Button, row};
 use crate::overlay::{self, Entry};
 use crate::store::{prefs, store};
 use crate::{exports, format, theme};
@@ -378,8 +377,9 @@ pub fn start_with_windows(on: bool) {
     }
 }
 
-pub fn cs2_row(_: &App) -> Div {
-    row("Connection", "", Button::new("connect", "Connect"))
+/// Whether Counter-Strike 2 has reported something since it was started.
+pub fn hears_cs2(cx: &App) -> bool {
+    recorder(cx).read(cx).told.as_ref().is_some_and(|t| t.cs2)
 }
 
 // ---------------------------------------------------------------- clips on their way in
@@ -390,7 +390,12 @@ fn look_for_clips(cx: &mut App) {
     let Some(folder) = all.folder().map(PathBuf::from) else {
         return;
     };
-    let shown = all.clips().map(|(_, clip)| clip.file.clone());
+    // What happened to a match may have been written down after its clips were added.
+    let fresh = crate::store::unix_time() - 2 * 86_400;
+    let shown = all
+        .clips()
+        .filter(|(_, clip)| clip.created < fresh)
+        .map(|(_, clip)| clip.file.clone());
     let known: HashSet<PathBuf> = shown
         .chain(all.trashed.iter().map(|t| t.clip.file.clone()))
         .collect();

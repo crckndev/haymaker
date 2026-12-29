@@ -17,6 +17,7 @@ workspace = true
 [dependencies]
 capture = { workspace = true, optional = true }
 anyhow = "1"
+detect.workspace = true
 edit.workspace = true
 futures = "0.3"
 gpu.workspace = true

@@ -6,7 +6,7 @@ use crate::pictures::{self, Kind as Loaded};
 use crate::scroller::Scroller;
 use crate::shell::{self, Place};
 use crate::store::{store, unix_time};
-use crate::{editor, format, theme};
+use crate::{editor, format, games, theme};
 use gpui::prelude::*;
 use gpui::*;
 use library::{Clip, Match, Outcome};
@@ -17,6 +17,7 @@ pub struct HomePage;
 impl HomePage {
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.observe(&store(cx), |_, _, cx| cx.notify()).detach();
+        games::observe(cx);
         Self
     }
 }
@@ -259,11 +260,22 @@ impl Render for HomePage {
         let matches = store.read(cx).matches.clone();
         let edits = store.read(cx).edits.clone();
         let Some(last) = matches.first() else {
-            return div().size_full().child(nothing(
-                "film-strip",
-                "No clips yet",
-                "Start a game and press your clip key, or drop video files into this window.",
-            ));
+            return div()
+                .size_full()
+                .relative()
+                .child(nothing(
+                    "film-strip",
+                    "No clips yet",
+                    "Start a game and press your clip key, or drop video files into this window.",
+                ))
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(22.))
+                        .left(px(theme::GUTTER))
+                        .right(px(theme::GUTTER))
+                        .children(games::hint(cx)),
+                );
         };
         let all = || {
             matches
@@ -305,6 +317,7 @@ impl Render for HomePage {
             .px(px(theme::GUTTER))
             .pt(px(22.))
             .pb(px(40.))
+            .children(games::hint(cx))
             .child(last_match(last, width, window, cx))
             .child(section("Recent clips", "The newest first", Place::Library))
             .child(clip_row(&recent, width, false, window, cx))

@@ -363,6 +363,8 @@ impl Store {
                     let new = !l.has_file(clip.file)?;
                     if new {
                         l.add_clip(play, clip)?;
+                    } else {
+                        l.improve_clip(clip)?;
                     }
                     Ok(new)
                 })

@@ -1,6 +1,10 @@
 //! Decides what happens when: a game starts, a key is pressed, a clip is ready to be finished.
 //! Everything here runs on one thread that sleeps until Windows has news.
 
+mod auto;
+
+pub use auto::read_replay;
+
 use crate::draw::Painter;
 use crate::games::{Game, game_of};
 use crate::keys::{Action, KeyWatch, is_held};
@@ -10,6 +14,7 @@ use crate::record::{Options, Session, Shot, lock};
 use crate::segments::Store;
 use crate::tray::{Line, Tray};
 use crate::{Arguments, usage};
+use auto::{Auto, Heard, reach};
 use capture::clock_now;
 use link::{ClipInfo, Event, Kind, MarkInfo, Request, Server, State, Status};
 use settings::{ClipSound, Settings};
@@ -51,6 +56,7 @@ enum News {
     /// A clip is finished, or why it is not.
     Packed(u64, Result<ClipInfo, String>),
     Shot(Result<ClipInfo, String>),
+    Auto(Heard),
 }
 
 /// Lets other threads tell the desk something.
@@ -64,17 +70,36 @@ impl Post {
     }
 }
 
+/// Where clips come from.
+#[derive(Clone)]
+struct Origin {
+    /// Short name of the game, and the one that people know.
+    key: String,
+    name: String,
+    /// The name that all clips share that are not from a certain match, and the time when the
+    /// game was started, in seconds since 1970.
+    id: String,
+    started: i64,
+}
+
 struct Playing {
     game: Game,
+    origin: Origin,
     session: Option<Session>,
     process: HANDLE,
-    /// Seconds since 1970, and the name that all clips of this session share.
-    started: i64,
-    id: String,
     /// A recording without a set length: where it goes, its pin, its first picture and its start.
     recording: Option<(Arc<Mutex<Store>>, u32, u64, Instant)>,
-    /// Moments that were marked by hand, on the performance counter.
+    /// Moments that were marked by hand or found, on the performance counter.
     marks: Vec<(i64, String)>,
+}
+
+impl Playing {
+    fn mark(&mut self, time: i64, word: String) {
+        self.marks.push((time, word));
+        if self.marks.len() > 2000 {
+            self.marks.remove(0);
+        }
+    }
 }
 
 impl Drop for Playing {
@@ -93,6 +118,22 @@ struct Waiting {
     order: Order,
     /// Marks that are placed once it is clear with which picture the clip begins.
     marks: Vec<(i64, String)>,
+    /// The pictures that are needed to make it. More than the clip itself if its exact place
+    /// has to be found first.
+    needed: (u64, u64),
+}
+
+/// A clip that was saved since the program started.
+struct Made {
+    id: u64,
+    session: String,
+    /// On the performance counter.
+    from: i64,
+    to: i64,
+    by_hand: bool,
+    file: PathBuf,
+    /// The file is there.
+    done: bool,
 }
 
 pub struct Desk {
@@ -101,7 +142,9 @@ pub struct Desk {
     settings: Settings,
     library: PathBuf,
     playing: Option<Playing>,
+    auto: Auto,
     waiting: Vec<Waiting>,
+    made: Vec<Made>,
     /// The clip that a child process is finishing.
     packing: Option<u64>,
     /// Finish clips also while the game is in front.
@@ -241,7 +284,9 @@ pub fn run(arguments: Arguments) -> gpu::Result<()> {
             settings,
             library,
             playing: None,
+            auto: Auto::default(),
             waiting: Vec::new(),
+            made: Vec::new(),
             packing: None,
             hurry: false,
             next_id: 0,
@@ -409,16 +454,18 @@ impl Desk {
             return;
         };
         let started = unix_time();
-        let id = format!(
-            "{}-{started}",
-            folder_name(&game.key).replace(' ', "-").to_lowercase()
-        );
+        let name = folder_name(&game.key).replace(' ', "-").to_lowercase();
+        let origin = Origin {
+            key: game.key.clone(),
+            name: game.name.clone(),
+            id: format!("{name}-{started}"),
+            started,
+        };
         self.playing = Some(Playing {
             game,
+            origin,
             session: None,
             process,
-            started,
-            id,
             recording: None,
             marks: Vec::new(),
         });
@@ -428,6 +475,7 @@ impl Desk {
             self.timer_on(LOOK, 33);
         }
         self.start_session();
+        self.begin_auto();
         self.timer_on(SECOND, 1000);
         self.tell();
     }
@@ -442,6 +490,10 @@ impl Desk {
 
     fn start_session(&mut self) {
         let buffer = self.buffer();
+        let loud = self.wants_loud().then(|| {
+            let post = self.post.clone();
+            Arc::new(move |time| post.send(News::Auto(Heard::Loud(time)))) as crate::record::Loud
+        });
         let Some(playing) = &mut self.playing else {
             return;
         };
@@ -468,12 +520,13 @@ impl Desk {
             cursor: recording.cursor,
             sound: self.settings.sound.clone(),
             // A new folder every time, because the one before may still be needed.
-            folder: buffer.join(format!("{}-{}", playing.id, clock_now() / 10_000_000)),
+            folder: buffer.join(format!("{}-{}", playing.origin.id, clock_now() / 10_000_000)),
             kept: if recording.replay {
                 recording.kept.max(recording.long_clip + 10)
             } else {
                 20
             },
+            loud,
         };
         let session = Session::start(options);
         session
@@ -488,18 +541,17 @@ impl Desk {
     }
 
     fn end_game(&mut self) {
+        if self.playing.is_none() {
+            return;
+        }
         if self.playing.as_ref().is_some_and(|p| p.recording.is_some()) {
             self.stop_recording();
         }
-        if self.playing.take().is_none() {
-            return;
-        }
+        self.end_auto();
+        self.playing = None;
         (self.keys, self.held) = (None, None);
         for id in [LOOK, HOLD] {
             self.timer_off(id);
-        }
-        if self.waiting.is_empty() && !self.has_listeners() {
-            self.timer_off(SECOND);
         }
         self.pack_next();
         self.tell();
@@ -512,9 +564,10 @@ impl Desk {
             if gone {
                 self.end_game();
             }
-        } else if self.waiting.is_empty() && !self.has_listeners() {
+        } else if self.waiting.is_empty() && self.auto.is_done() && !self.has_listeners() {
             self.timer_off(SECOND);
         }
+        self.auto_tick();
         self.start_wanted_recording();
         self.pack_next();
         self.tell();
@@ -616,14 +669,8 @@ impl Desk {
             title,
             ..Default::default()
         };
-        self.keep(
-            store,
-            from,
-            to,
-            info,
-            marks,
-            ((to - from) * 1000 / fps).saturating_sub(4000) as u32,
-        );
+        let poster = ((to - from) * 1000 / fps).saturating_sub(4000) as u32;
+        self.keep(store, (from, to), info, marks, poster, Vec::new());
         let length = (to - from + fps / 2) / fps;
         let text = if length >= 60 {
             format!("{}:{:02} min of {game}", length / 60, length % 60)
@@ -645,20 +692,21 @@ impl Desk {
         Some((playing.session.as_ref()?.store()?, playing))
     }
 
-    /// Keeps a part of the recording and puts it in line for its file.
+    /// Keeps a part of the recording and puts it in line for its file. `timer` is what the
+    /// game's own timer showed and when, if the times are not exact.
     fn keep(
         &mut self,
         store: Arc<Mutex<Store>>,
-        from: u64,
-        to: u64,
+        (from, to): (u64, u64),
         mut info: ClipInfo,
         marks: Vec<(i64, String)>,
         poster_ms: u32,
+        timer: Vec<(u32, i64)>,
     ) {
-        let Some(playing) = &self.playing else {
+        let own = self.playing.as_ref().map(|p| &p.origin);
+        let Some(origin) = own.or(self.auto.origin()).cloned() else {
             return;
         };
-        let game = folder_name(&playing.game.name);
         let mut name = stamp();
         // Several clips can be saved within one second.
         let same = self
@@ -669,14 +717,39 @@ impl Desk {
         if same > 0 {
             name = format!("{name} {}", same + 1);
         }
-        let file = free_file(&self.library.join(&game), &name, "mp4");
+        let folder = self.library.join(folder_name(&origin.name));
+        let file = free_file(&folder, &name, "mp4");
         info.file = file.strip_prefix(&self.library).unwrap_or(&file).to_owned();
-        info.game.clone_from(&playing.game.key);
-        info.session.clone_from(&playing.id);
-        info.session_started = playing.started;
+        info.game.clone_from(&origin.key);
+        (info.session, info.session_started) = self.auto.session(&origin);
         info.created = unix_time();
-        let pin = lock(&store).pin(from, to);
+        self.auto.describe(&mut info);
         self.next_id += 1;
+        let (start, fps) = {
+            let files = lock(&store);
+            (files.info.start, u64::from(files.info.fps.max(1)))
+        };
+        let reach = if timer.is_empty() { 0 } else { reach(fps as u32) };
+        let (needed, pin) = {
+            let mut files = lock(&store);
+            // Whoever knows the times knows them because it is over.
+            let end = (to + reach).min(files.newest).max(to);
+            let needed = (from.saturating_sub(reach), end);
+            (needed, files.pin(needed.0, needed.1))
+        };
+        let time = |picture: u64| start + (picture * 10_000_000 / fps) as i64;
+        self.made.push(Made {
+            id: self.next_id,
+            session: info.session.clone(),
+            from: time(from),
+            to: time(to),
+            by_hand: info.kind == Kind::Saved,
+            file: info.file.clone(),
+            done: false,
+        });
+        if self.made.len() > 300 {
+            self.made.remove(0);
+        }
         let order = Order {
             files: Vec::new(),
             from,
@@ -685,6 +758,11 @@ impl Desk {
             info,
             separate: self.settings.sound.separate,
             poster_ms,
+            reach,
+            timer: timer
+                .into_iter()
+                .map(|(shown, at)| (shown, (at - time(from)) / 10_000))
+                .collect(),
         };
         self.waiting.push(Waiting {
             id: self.next_id,
@@ -692,6 +770,7 @@ impl Desk {
             pin,
             order,
             marks,
+            needed,
         });
         self.timer_on(SECOND, 1000);
         self.pack_next();
@@ -701,10 +780,7 @@ impl Desk {
         let Some(playing) = &mut self.playing else {
             return;
         };
-        playing.marks.push((clock_now(), "Marked".into()));
-        if playing.marks.len() > 500 {
-            playing.marks.remove(0);
-        }
+        playing.mark(clock_now(), "Marked".into());
         self.show(&Look {
             symbol: "\u{e718}",
             title: "Marked".into(),
@@ -715,7 +791,10 @@ impl Desk {
     }
 
     fn start_wanted_recording(&mut self) {
-        let wanted = self.settings.recording.whole_matches && !self.paused;
+        let wanted = self.settings.recording.whole_matches
+            && !self.paused
+            // Nobody wants to see the menu.
+            && self.auto.in_match != Some(false);
         if wanted
             && self.playing.as_ref().is_some_and(|p| p.recording.is_none())
             && self.running().is_some()
@@ -752,6 +831,14 @@ impl Desk {
         self.tell();
     }
 
+    /// Ends a recording without saving it.
+    fn forget_recording(&mut self) {
+        let recording = self.playing.as_mut().and_then(|p| p.recording.take());
+        if let Some((store, pin, ..)) = recording {
+            lock(&store).unpin(pin);
+        }
+    }
+
     fn stop_recording(&mut self) {
         let Some((store, pin, from, _)) = self.playing.as_mut().and_then(|p| p.recording.take())
         else {
@@ -781,14 +868,8 @@ impl Desk {
             },
             ..Default::default()
         };
-        self.keep(
-            store,
-            from,
-            to,
-            info,
-            marks,
-            ((to - from) * 500 / fps) as u32,
-        );
+        let poster = ((to - from) * 500 / fps) as u32;
+        self.keep(store, (from, to), info, marks, poster, Vec::new());
         let seconds = (to - from) / fps;
         self.show(&Look {
             symbol: "\u{e73e}",
@@ -850,16 +931,18 @@ impl Desk {
             &format!("{} picture", stamp()),
             "jpg",
         );
-        let info = ClipInfo {
+        let (session, session_started) = self.auto.session(&playing.origin);
+        let mut info = ClipInfo {
             file: file.strip_prefix(&self.library).unwrap_or(&file).to_owned(),
             kind: Kind::Screenshot,
             title: "Screenshot".into(),
             game: playing.game.key.clone(),
-            session: playing.id.clone(),
-            session_started: playing.started,
+            session,
+            session_started,
             created: unix_time(),
             ..Default::default()
         };
+        self.auto.describe(&mut info);
         let post = self.post.clone();
         let save = move |shot: Shot| {
             // Turning it into a file takes a while, and the recording cannot wait.
@@ -896,7 +979,7 @@ impl Desk {
         }
         // The first whose last picture is on the drive.
         let ready = self.waiting.iter_mut().find_map(|clip| {
-            let files = lock(&clip.store).files(clip.order.from, clip.order.to)?;
+            let files = lock(&clip.store).files(clip.needed.0, clip.needed.1)?;
             (clip.order.files, clip.order.info.markers) = (files, place_marks(clip));
             Some((clip.id, clip.order.clone()))
         });
@@ -913,12 +996,29 @@ impl Desk {
 
     fn packed(&mut self, id: u64, result: Result<ClipInfo, String>) {
         self.packing = None;
+        let mut known = None;
         if let Some(place) = self.waiting.iter().position(|w| w.id == id) {
             let clip = self.waiting.remove(place);
             lock(&clip.store).unpin(clip.pin);
+            known = Some(clip.order.info);
+        }
+        if let Some(made) = self.made.iter_mut().find(|m| m.id == id) {
+            made.done = result.is_ok();
         }
         match result {
-            Ok(info) => self.broadcast(&Event::Saved(Box::new(info))),
+            Ok(mut info) => {
+                // The match may have ended while the file was being made.
+                if let Some(known) = known {
+                    let before = info.clone();
+                    (info.title, info.detail, info.weapon) =
+                        (known.title, known.detail, known.weapon);
+                    (info.map, info.score, info.outcome) = (known.map, known.score, known.outcome);
+                    if info != before {
+                        let _ = info.save(&self.library.join(&info.file));
+                    }
+                }
+                self.broadcast(&Event::Saved(Box::new(info)));
+            }
             Err(problem) => self.broadcast(&Event::Failed(problem)),
         }
         if self.waiting.is_empty() {
@@ -1002,6 +1102,7 @@ impl Desk {
                     self.broadcast(&Event::Saved(Box::new(info)));
                 }
                 News::Shot(Err(problem)) => self.broadcast(&Event::Failed(problem)),
+                News::Auto(heard) => self.hear_auto(heard),
             }
         }
     }
@@ -1036,6 +1137,8 @@ impl Desk {
         if self.arguments.library.is_none() {
             self.library = new.storage.folder();
         }
+        let loud = self.wants_loud();
+        let new = &self.settings;
         if self.playing.is_none() {
             return;
         }
@@ -1056,7 +1159,9 @@ impl Desk {
         ) == (
             b.replay, b.quality, b.fps, b.bitrate, b.encoder, b.kept, b.cursor, &b.games,
         ) && old.sound == self.settings.sound
-            && old.storage == self.settings.storage;
+            && old.storage == self.settings.storage
+            && old.auto_clips.loud_moments == self.settings.auto_clips.loud_moments
+            && (!loud || old.auto_clips.on);
         if !same {
             self.stop_recording();
             if let Some(playing) = &mut self.playing {
@@ -1073,6 +1178,7 @@ impl Desk {
             memory,
             mic_muted: self.mic_muted,
             waiting: self.waiting.len() as u32,
+            cs2: self.auto.heard,
             ..Default::default()
         };
         let Some(playing) = &self.playing else {
@@ -1264,7 +1370,6 @@ fn pack(order: &Order, background: bool) -> Result<ClipInfo, String> {
     } else {
         BELOW_NORMAL_PRIORITY_CLASS
     };
-    let started = Instant::now();
     let done = Command::new(own)
         .arg("--pack")
         .arg(&file)
@@ -1272,16 +1377,6 @@ fn pack(order: &Order, background: bool) -> Result<ClipInfo, String> {
         .output();
     let _ = std::fs::remove_file(&file);
     let done = done.map_err(|e| e.to_string())?;
-    if std::env::var_os("ENGINE_TIMES").is_some() {
-        let _ = std::fs::write(
-            order.library.join("pack-time.txt"),
-            format!(
-                "{:?}\n{}",
-                started.elapsed(),
-                String::from_utf8_lossy(&done.stdout)
-            ),
-        );
-    }
     if done.status.success() {
         ClipInfo::load(&order.library.join(&order.info.file))
             .ok_or_else(|| "The clip has no description".into())

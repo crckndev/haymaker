@@ -2,6 +2,7 @@
 //! right after, so none of its memory stays around.
 
 use crate::segments::{Reader, Record, StreamInfo};
+use crate::timer;
 use gpu::{Error, Result};
 use link::{ClipInfo, TrackInfo, TrackKind};
 use media::Aac;
@@ -30,6 +31,10 @@ pub struct Order {
     pub separate: bool,
     /// Which second makes the best picture for the list, in milliseconds.
     pub poster_ms: u32,
+    /// What the game's timer showed and when, in milliseconds from the start. If it is given, the
+    /// place of the clip is only known roughly, and looked for in this many pictures around it.
+    pub timer: Vec<(u32, i64)>,
+    pub reach: u64,
 }
 
 /// Does what an order says and returns the finished description.
@@ -39,6 +44,8 @@ pub fn run(order: &Order) -> Result<ClipInfo> {
     let video = order.library.join(&order.info.file);
     std::fs::create_dir_all(video.parent().unwrap_or(Path::new(""))).map_err(|_| FOLDER)?;
     let half = video.with_extension("part");
+    let settled = (!order.timer.is_empty()).then(|| settle(order, &half));
+    let order = settled.as_ref().unwrap_or(order);
     let mut info = order.info.clone();
     let written = write(order, &half, &mut info);
     if let Err(error) = written {
@@ -48,6 +55,48 @@ pub fn run(order: &Order) -> Result<ClipInfo> {
     std::fs::rename(&half, &video).map_err(|_| FOLDER)?;
     info.save(&video).map_err(|_| FOLDER)?;
     Ok(info)
+}
+
+/// Finds the exact place of a clip by reading the timer in the pictures around it.
+fn settle(order: &Order, file: &Path) -> Order {
+    let wide = Order {
+        from: order.from.saturating_sub(order.reach),
+        to: order.to + order.reach,
+        ..order.clone()
+    };
+    let mut info = ClipInfo::default();
+    let mut found = None;
+    if let Ok(first) = write(&wide, file, &mut info)
+        && info.fps > 0
+    {
+        let fps = i64::from(info.fps);
+        // From the start of the file to where the clip is thought to start.
+        let before = (order.from as i64 - first as i64) * 1000 / fps;
+        let shown: Vec<_> = order.timer.iter().map(|t| (t.0, t.1 + before)).collect();
+        let seen = gpu_of_main_screen().and_then(|gpu| timer::read(&gpu, file));
+        let off = seen.ok().and_then(|seen| timer::align(&seen, &shown));
+        found = off.map(|ms| ms * fps / 1000);
+    }
+    let _ = std::fs::remove_file(file);
+    let mut new = order.clone();
+    if let Some(off) = found {
+        new.from = order.from.saturating_add_signed(off);
+        new.to = order.to.saturating_add_signed(off);
+    } else {
+        // It is somewhere here, so the clip gets a little longer on both sides.
+        let fps = u64::from(info.fps.max(1));
+        let more = (6 * fps).min(order.from);
+        (new.from, new.to) = (order.from - more, order.to + 6 * fps);
+        let ms = (more * 1000 / fps) as u32;
+        new.info.markers.iter_mut().for_each(|m| m.at_ms += ms);
+        new.poster_ms += ms;
+    }
+    new
+}
+
+fn gpu_of_main_screen() -> Result<gpu::Gpu> {
+    let main = unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) };
+    gpu::Gpu::for_monitor(main)
 }
 
 /// An order for everything that is left of a recording that was cut off. `None` when that is
@@ -108,21 +157,22 @@ pub fn rescue(files: &[PathBuf], library: &Path, name: &str) -> Option<Order> {
         info,
         separate: true,
         poster_ms: 1000,
+        ..Default::default()
     })
 }
 
 /// Makes the small pictures and waveforms for the list.
 pub fn make_previews(order: &Order, info: &ClipInfo) -> Result<()> {
     let video = order.library.join(&info.file);
-    let main = unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) };
-    let gpu = gpu::Gpu::for_monitor(main)?;
+    let gpu = gpu_of_main_screen()?;
     let length = i64::from(info.length_ms) * media::MS;
     let poster = i64::from(order.poster_ms.min(info.length_ms.saturating_sub(100))) * media::MS;
     media::make_preview(&gpu, &video, length, poster, info.tracks.len() as u32)?;
     Ok(())
 }
 
-fn write(order: &Order, path: &Path, info: &mut ClipInfo) -> Result<()> {
+/// Writes the file and returns with which picture it begins.
+fn write(order: &Order, path: &Path, info: &mut ClipInfo) -> Result<u64> {
     const BROKEN: Error = Error::Unsupported("the recorded part, it is damaged");
     const DRIVE: Error = Error::Unsupported("writing to the clip folder");
     let mut writer: Option<Writer> = None;
@@ -217,10 +267,13 @@ fn write(order: &Order, path: &Path, info: &mut ClipInfo) -> Result<()> {
     info.size = (stream.width, stream.height);
     info.fps = stream.fps;
     info.tracks = sounds.tracks.iter().map(|t| t.info.clone()).collect();
-    // The clip starts a little earlier than asked, with a picture that stands alone.
-    let earlier = ((order.from.saturating_sub(first)) * 1000 / fps) as u32;
-    info.markers.iter_mut().for_each(|m| m.at_ms += earlier);
-    Ok(())
+    // The clip starts a little earlier than asked, with a picture that stands alone. Or later,
+    // if there is nothing from before.
+    let earlier = (order.from as i64 - first as i64) * 1000 / fps as i64;
+    for mark in &mut info.markers {
+        mark.at_ms = (i64::from(mark.at_ms) + earlier).max(0) as u32;
+    }
+    Ok(first)
 }
 
 fn describe(stream: &StreamInfo, settings: Vec<u8>, sounds: &Sounds) -> Vec<mp4::TrackInfo> {

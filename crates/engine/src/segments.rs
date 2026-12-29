@@ -340,6 +340,28 @@ impl Store {
         from
     }
 
+    /// The picture that was taken at a time on the performance counter.
+    pub fn picture_at(&self, time: i64) -> u64 {
+        let since = i128::from((time - self.info.start).max(0));
+        (since * i128::from(self.info.fps) / 10_000_000) as u64
+    }
+
+    /// Gives up the oldest pictures of a part when it has become larger than this.
+    pub fn limit(&mut self, id: u32, bytes: u64) {
+        let Some(pin) = self.pins.iter_mut().find(|pin| pin.0 == id) else {
+            return;
+        };
+        let mut sum = self.open.as_ref().map_or(0, |s| s.bytes);
+        for segment in self.segments.iter().rev() {
+            sum += segment.bytes;
+            if sum > bytes {
+                pin.1 = pin.1.max(segment.to);
+                break;
+            }
+        }
+        self.forget_old();
+    }
+
     /// Keeps a part until `unpin`. `to` may lie in the future.
     pub fn pin(&mut self, from: u64, to: u64) -> u32 {
         self.next_pin += 1;

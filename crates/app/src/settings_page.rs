@@ -6,7 +6,7 @@ use crate::controls::{
 use crate::overlay;
 use crate::scroller::Scroller;
 use crate::store::{prefs, prefs_entity, set_prefs, store};
-use crate::{format, recorder, theme};
+use crate::{format, games, recorder, theme};
 use gpui::prelude::*;
 use gpui::*;
 use settings::{ClipSound, Corner, Encoder, Hotkey, KeepIn, Quality, Settings};
@@ -162,6 +162,8 @@ impl SettingsPage {
     pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&prefs_entity(cx), |_, _, cx| cx.notify())
             .detach();
+        games::observe(cx);
+        games::look(cx);
         Self {
             page: "Recording",
             listening: None,
@@ -512,7 +514,7 @@ impl SettingsPage {
                         s.cs2.on,
                         |s, on| s.auto_clips.cs2.on = on,
                     ),
-                    recorder::cs2_row(cx),
+                    games::cs2_row(cx),
                     slide(
                         "cs2 kills",
                         "Kills in a round",
@@ -561,10 +563,11 @@ impl SettingsPage {
                     switch(
                         "siege",
                         "Clip Rainbow Six Siege",
-                        "Read from the match replays after each match. Turn replays on in the game",
+                        "Found in the replays that the game writes, after each round or match",
                         s.siege.on,
                         |s, on| s.auto_clips.siege.on = on,
                     ),
+                    games::replay_row(true, cx),
                     slide(
                         "siege kills",
                         "Kills in a round",
@@ -589,10 +592,11 @@ impl SettingsPage {
                     switch(
                         "fort",
                         "Clip Fortnite",
-                        "Read from the replays after each match. Turn replays on in the game",
+                        "Found in the replays that the game writes, after each match",
                         s.fortnite.on,
                         |s, on| s.auto_clips.fortnite.on = on,
                     ),
+                    games::replay_row(false, cx),
                     slide(
                         "fort kills",
                         "Eliminations close together",

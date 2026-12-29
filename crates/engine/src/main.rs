@@ -10,6 +10,7 @@ mod pack;
 mod record;
 mod segments;
 mod shot;
+mod timer;
 mod tray;
 mod usage;
 
@@ -35,6 +36,9 @@ pub struct Arguments {
     out_of_sight: bool,
     /// Looks at this window right away, without waiting until it is in front.
     window: Option<isize>,
+    /// Instead of the file in Counter-Strike's folder, and the folder where replays are.
+    cs2_file: Option<PathBuf>,
+    replays: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -46,11 +50,25 @@ fn main() -> ExitCode {
         silent: false,
         out_of_sight: false,
         window: None,
+        cs2_file: None,
+        replays: None,
     };
     let mut given = std::env::args_os().skip(1);
     while let Some(argument) = given.next() {
         match argument.to_str() {
             Some("--pack") => return pack_file(Path::new(&given.next().unwrap_or_default())),
+            Some("--read") => {
+                let kind = given.next().unwrap_or_default();
+                let file = given.next().unwrap_or_default();
+                let Some(text) = desk::read_replay(&kind.to_string_lossy(), Path::new(&file))
+                else {
+                    return ExitCode::FAILURE;
+                };
+                println!("{text}");
+                return ExitCode::SUCCESS;
+            }
+            Some("--cs2-file") => arguments.cs2_file = given.next().map(Into::into),
+            Some("--replays") => arguments.replays = given.next().map(Into::into),
             Some("--settings") => arguments.settings = given.next().unwrap_or_default().into(),
             Some("--library") => arguments.library = given.next().map(Into::into),
             Some("--pipe") => {
@@ -92,13 +110,10 @@ fn pack_file(file: &Path) -> ExitCode {
         eprintln!("the order cannot be read");
         return ExitCode::FAILURE;
     };
-    let started = std::time::Instant::now();
     match pack::run(&order) {
         Ok(info) => {
-            println!("file {:?}", started.elapsed());
             // A clip without small pictures is still a clip.
             let _ = pack::make_previews(&order, &info);
-            println!("pictures {:?}", started.elapsed());
             ExitCode::SUCCESS
         }
         Err(problem) => {

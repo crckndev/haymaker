@@ -84,8 +84,15 @@ pub fn run(args: &mut Args) -> Result<()> {
             quit.store(true, Ordering::Relaxed);
         }
     });
+    // Counts down from so many seconds at the top, like the timer of a round.
+    let countdown: u32 = args.value("--timer", 0)?;
     let mut game = Game::new(main_screen || out_of_sight, out_of_sight)?;
     let loops = game.calibrate(target_ms)?;
+    let begun = Instant::now();
+    if countdown > 0 {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+        println!("timer {:.3}", now.as_secs_f64());
+    }
     println!(
         "ready {} {} {loops}",
         game.window.0 as usize,
@@ -97,6 +104,10 @@ pub fn run(args: &mut Args) -> Result<()> {
     let mut modes: Vec<(i64, i32)> = Vec::new();
     let mut next = Instant::now();
     while !quit.load(Ordering::Relaxed) && game.pump() {
+        if countdown > 0 {
+            let left = countdown.saturating_sub(begun.elapsed().as_secs() as u32);
+            game.show_timer(left)?;
+        }
         // The highest bit of the number is set while a click is playing.
         let click = clicks.as_ref().is_some_and(|at| {
             let since = clock_now() - at.load(std::sync::atomic::Ordering::Relaxed);
@@ -135,9 +146,99 @@ struct Game {
     target: ID3D11RenderTargetView,
     constants: ID3D11Buffer,
     size: (u32, u32),
+    /// What the timer shows, and a picture of it.
+    timer: Option<(u32, ID3D11Texture2D)>,
+}
+
+const TIMER: (i32, i32) = (160, 48);
+
+/// Draws a text in white on something dark.
+fn picture_of(text: &str) -> Result<Vec<u8>> {
+    let (width, height) = TIMER;
+    let mut wide: Vec<u16> = text.encode_utf16().collect();
+    unsafe {
+        let dc = CreateCompatibleDC(None);
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut pixels = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut pixels, None, 0)?;
+        let font = CreateFontIndirectW(&LOGFONTW {
+            lfHeight: -40,
+            lfWeight: 600,
+            lfQuality: ANTIALIASED_QUALITY,
+            lfFaceName: {
+                let mut name = [0; 32];
+                for (to, from) in name.iter_mut().zip("Bahnschrift".encode_utf16()) {
+                    *to = from;
+                }
+                name
+            },
+            ..Default::default()
+        });
+        SelectObject(dc, bitmap.into());
+        SelectObject(dc, font.into());
+        SetTextColor(dc, COLORREF(0xff_ffff));
+        SetBkColor(dc, COLORREF(0x30_3030));
+        let mut area = RECT {
+            right: width,
+            bottom: height,
+            ..Default::default()
+        };
+        FillRect(dc, &area, CreateSolidBrush(COLORREF(0x30_3030)));
+        DrawTextW(dc, &mut wide, &mut area, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        let _ = GdiFlush();
+        let count = (width * height * 4) as usize;
+        let copy = std::slice::from_raw_parts(pixels.cast::<u8>(), count).to_vec();
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteObject(font.into());
+        Ok(copy)
+    }
 }
 
 impl Game {
+    fn show_timer(&mut self, left: u32) -> Result<()> {
+        if self.timer.as_ref().is_some_and(|t| t.0 == left) {
+            return Ok(());
+        }
+        let pixels = picture_of(&format!("{}:{:02}", left / 60, left % 60))?;
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: TIMER.0 as u32,
+            Height: TIMER.1 as u32,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+            ..Default::default()
+        };
+        let data = D3D11_SUBRESOURCE_DATA {
+            pSysMem: pixels.as_ptr().cast(),
+            SysMemPitch: TIMER.0 as u32 * 4,
+            ..Default::default()
+        };
+        let mut texture = None;
+        unsafe {
+            self.gpu
+                .device
+                .CreateTexture2D(&desc, Some(&data), Some(&mut texture))?
+        };
+        self.timer = texture.map(|t| (left, t));
+        Ok(())
+    }
+
     fn new(main_screen: bool, out_of_sight: bool) -> Result<Self> {
         unsafe {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -242,6 +343,7 @@ impl Game {
                 target: target.expect("target"),
                 constants: constants.expect("constants"),
                 size: (width as u32, height as u32),
+                timer: None,
                 gpu,
             })
         }
@@ -287,6 +389,12 @@ impl Game {
             );
             context.OMSetRenderTargets(Some(&[Some(self.target.clone())]), None);
             context.Draw(3, 0);
+            if let Some((_, picture)) = &self.timer
+                && let Ok(screen) = self.swapchain.GetBuffer::<ID3D11Texture2D>(0)
+            {
+                let left = (self.size.0 - TIMER.0 as u32) / 2;
+                context.CopySubresourceRegion(&screen, 0, left, 66, 0, picture, 0, None);
+            }
         }
     }
 

@@ -335,6 +335,18 @@ impl Library {
         Ok(found)
     }
 
+    /// Takes over what the recorder has found out about a clip later, unless someone has given
+    /// it a name since.
+    pub fn improve_clip(&mut self, new: &NewClip) -> Result<()> {
+        self.db.execute(
+            "UPDATE clip SET title = ?1, detail = coalesce(?2, detail), weapon = coalesce(?3, weapon)
+             WHERE file = ?4 AND title <> ?1 AND kind = 'saved'
+             AND (title LIKE 'Saved with %' OR title = 'Saved clip')",
+            params![new.title, new.detail, new.weapon, new.file.to_string_lossy()],
+        )?;
+        Ok(())
+    }
+
     pub fn add_clip(&mut self, play: i64, new: &NewClip) -> Result<i64> {
         let transaction = self.db.transaction()?;
         transaction.execute(

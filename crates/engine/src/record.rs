@@ -1,6 +1,7 @@
 //! Records one game: a thread for pictures and one for sound.
 
 use crate::segments::{Store, StreamInfo, TrackDesc};
+use detect::loud::Meter;
 use capture::{Limit, ScreenCapture, Source, Ticker, WindowCapture, clock_now};
 use encode::{Encoder, PICTURES, Packet};
 use gpu::{Converter, Error, Gpu, Method, Result};
@@ -26,6 +27,9 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Is told when it gets loud, with the time on the performance counter.
+pub type Loud = Arc<dyn Fn(i64) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Options {
     pub window: isize,
@@ -41,6 +45,7 @@ pub struct Options {
     /// Where the last minutes go, and how many seconds of them are kept.
     pub folder: PathBuf,
     pub kept: u32,
+    pub loud: Option<Loud>,
 }
 
 /// What both threads and the rest of the program share.
@@ -505,6 +510,7 @@ struct Line {
     from: From,
     open: Option<sound::Capture>,
     next_try: Instant,
+    meter: Option<Meter>,
 }
 
 enum From {
@@ -550,6 +556,10 @@ fn sounds(options: &Options, tracks: &[TrackDesc], shared: &Shared) {
                 from,
                 open: None,
                 next_try: now,
+                meter: options.loud.as_ref().map(|_| match desc.kind {
+                    TrackKind::Game => Meter::game(),
+                    _ => Meter::voice(),
+                }),
             }
         })
         .collect();
@@ -575,8 +585,15 @@ fn sounds(options: &Options, tracks: &[TrackDesc], shared: &Shared) {
             } else {
                 EARLY
             };
+            let meter = &mut line.meter;
             let read = open.read(|time, samples| {
                 let time = time + early;
+                if let Some((meter, loud)) = meter.as_mut().zip(options.loud.as_ref())
+                    && !quiet
+                    && meter.hear(samples)
+                {
+                    loud(time);
+                }
                 if let Some(store) = store.as_ref().filter(|_| !quiet) {
                     lock(store).sound(line.track as u8, time, samples);
                 }

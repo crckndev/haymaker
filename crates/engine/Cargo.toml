@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 capture.workspace = true
+detect.workspace = true
 encode.workspace = true
 gpu.workspace = true
 image.workspace = true
