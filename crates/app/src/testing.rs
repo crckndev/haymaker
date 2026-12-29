@@ -6,7 +6,7 @@
 //! `pull X Y`, `wheel X Y LINES`, `key NAME`, `type TEXT`, `wait MS`, `shot FILE.png`,
 //! `film FOLDER MS` (while the next commands run), `state`, `quit`
 
-use crate::root::Root;
+use crate::shell::Shell;
 use capture::{Limit, Source, WindowCapture};
 use futures::StreamExt;
 use gpu::Gpu;
@@ -57,7 +57,7 @@ impl Test {
             display_id: other.as_ref().map(|d| d.id()),
             window_bounds: other.map(|d| {
                 let corner = d.bounds().origin + point(px(60.), px(60.));
-                WindowBounds::Windowed(Bounds::new(corner, size(px(1280.), px(820.))))
+                WindowBounds::Windowed(Bounds::new(corner, size(px(1360.), px(860.))))
             }),
             focus: false,
             show: false,
@@ -65,7 +65,7 @@ impl Test {
         }
     }
 
-    pub fn begin(&self, root: &Entity<Root>, window: &mut Window, cx: &mut App) {
+    pub fn begin(&self, root: &Entity<Shell>, window: &mut Window, cx: &mut App) {
         if self.place == Place::Normal {
             return;
         }
@@ -112,7 +112,7 @@ fn move_and_show(window: HWND, place: Place) -> bool {
         if IsWindowVisible(window).as_bool() {
             return false;
         }
-        let (mut width, mut height) = (1280, 820);
+        let (mut width, mut height) = (1360, 860);
         let (x, y) = match place {
             Place::BesideMain => {
                 let Some(other) = monitors().into_iter().find(|&m| m != main) else {
@@ -174,7 +174,7 @@ fn monitors() -> Vec<HMONITOR> {
     list
 }
 
-fn steer(root: Entity<Root>, handle: isize, window: &mut Window, cx: &mut App) {
+fn steer(root: Entity<Shell>, handle: isize, window: &mut Window, cx: &mut App) {
     let (send, mut lines) = futures::channel::mpsc::unbounded();
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
@@ -269,7 +269,7 @@ fn steer(root: Entity<Root>, handle: isize, window: &mut Window, cx: &mut App) {
                         }
                     }
                     ["state"] => {
-                        let _ = cx.update(|_, cx| println!("{}", root.read(cx).describe()));
+                        let _ = cx.update(|_, cx| println!("{}", root.read(cx).describe(cx)));
                     }
                     _ => println!("what is {line:?}?"),
                 }

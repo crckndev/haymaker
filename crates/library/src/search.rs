@@ -49,6 +49,10 @@ fn describe_clip(clip: &Clip) -> String {
         clip.title,
         weapon.replace('-', "")
     );
+    for tag in &clip.tags {
+        text.push(' ');
+        text.push_str(tag);
+    }
     for marker in &clip.markers {
         text.push(' ');
         text.push_str(&marker.label);

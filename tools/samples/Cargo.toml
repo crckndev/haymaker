@@ -12,11 +12,7 @@ workspace = true
 [dependencies]
 encode.workspace = true
 gpu.workspace = true
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image.workspace = true
 library.workspace = true
 media.workspace = true
-windows = { workspace = true, features = [
-    "Win32_Graphics_Direct3D_Fxc",
-    "Win32_Graphics_Direct3D11",
-    "Win32_Graphics_Dxgi_Common",
-] }
+windows.workspace = true

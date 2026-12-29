@@ -16,9 +16,35 @@ pub fn length(ms: u32) -> String {
     }
 }
 
-/// The same for a moment that passes, which counts whole seconds only.
-pub fn position(ms: u32) -> String {
-    length(ms / 1000 * 1000)
+/// With tenths, for places in a video: "0:07.4"
+pub fn precise(ms: u32) -> String {
+    format!("{}.{}", length(ms / 1000 * 1000), ms / 100 % 10)
+}
+
+/// "1 clip", "7 clips"
+pub fn count(number: usize, name: &str) -> String {
+    format!("{number} {name}{}", if number == 1 { "" } else { "s" })
+}
+
+/// "30 s", "2 min"
+pub fn seconds(seconds: u32) -> String {
+    if seconds >= 60 && seconds.is_multiple_of(60) {
+        format!("{} min", seconds / 60)
+    } else {
+        format!("{seconds} s")
+    }
+}
+
+/// "38 MB", "1.4 GB"
+pub fn bytes(bytes: u64) -> String {
+    let mega = bytes as f64 / f64::from(1 << 20);
+    if mega >= 1024. {
+        format!("{:.1} GB", mega / 1024.)
+    } else if mega >= 10. || bytes == 0 {
+        format!("{mega:.0} MB")
+    } else {
+        format!("{mega:.1} MB")
+    }
 }
 
 /// The time of day today, otherwise the day as well. Follows the user's Windows settings.
@@ -100,6 +126,16 @@ mod tests {
         assert_eq!(length(42_000), "0:42");
         assert_eq!(length(9_600), "0:10");
         assert_eq!(length(3_930_000), "1:05:30");
+    }
+
+    #[test]
+    fn writes_sizes_and_counts() {
+        assert_eq!(
+            [bytes(0), bytes(5 << 20), bytes(3 << 29)],
+            ["0 MB", "5.0 MB", "1.5 GB"]
+        );
+        assert_eq!([count(1, "clip"), count(0, "clip")], ["1 clip", "0 clips"]);
+        assert_eq!([seconds(45), seconds(120)], ["45 s", "2 min"]);
     }
 
     #[test]

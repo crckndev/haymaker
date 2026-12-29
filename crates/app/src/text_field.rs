@@ -1,4 +1,4 @@
-//! A one-line text field.
+//! A text field with one line or several.
 //!
 //! Adapted from GPUI's `input` example, which is Copyright Zed Industries, Inc. and licensed
 //! under the Apache License 2.0.
@@ -25,6 +25,9 @@ actions!(
         Cut,
         Copy,
         Leave,
+        Enter,
+        Up,
+        Down,
         Done,
         BackspaceWord
     ]
@@ -49,8 +52,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-x", Cut, on),
         KeyBinding::new("ctrl-c", Copy, on),
         KeyBinding::new("escape", Leave, on),
-        KeyBinding::new("enter", Done, on),
-        KeyBinding::new("down", Done, on),
+        KeyBinding::new("enter", Enter, on),
+        KeyBinding::new("up", Up, on),
+        KeyBinding::new("down", Down, on),
     ]);
 }
 
@@ -64,8 +68,10 @@ pub struct TextField {
     selected: Range<usize>,
     reversed: bool,
     marked: Option<Range<usize>>,
-    line: Option<ShapedLine>,
+    /// The lines as last drawn, with where each starts in the text and how far down it is.
+    lines: Vec<(usize, Pixels, WrappedLine)>,
     bounds: Option<Bounds<Pixels>>,
+    several: bool,
     selecting: bool,
     /// The caret is visible right after every change, and then blinks.
     changed: Instant,
@@ -73,6 +79,7 @@ pub struct TextField {
 }
 
 const BLINK: Duration = Duration::from_millis(530);
+const LINE: Pixels = px(18.);
 
 impl EventEmitter<Changed> for TextField {}
 
@@ -85,12 +92,25 @@ impl TextField {
             selected: 0..0,
             reversed: false,
             marked: None,
-            line: None,
+            lines: Vec::new(),
             bounds: None,
+            several: false,
             selecting: false,
             changed: Instant::now(),
             blink: None,
         }
+    }
+
+    /// Lets the enter key start new lines.
+    pub fn several(mut self) -> Self {
+        self.several = true;
+        self
+    }
+
+    pub fn select_everything(&mut self, cx: &mut Context<Self>) {
+        self.reversed = false;
+        self.selected = 0..self.content.len();
+        cx.notify();
     }
 
     fn caret_visible(&self) -> bool {
@@ -163,13 +183,64 @@ impl TextField {
     }
 
     fn at(&self, position: Point<Pixels>) -> usize {
-        let (Some(bounds), Some(line)) = (&self.bounds, &self.line) else {
+        let Some(bounds) = self.bounds.filter(|_| !self.content.is_empty()) else {
             return 0;
         };
-        if self.content.is_empty() {
+        let y = position.y - bounds.top();
+        let line = self.lines.iter().rev().find(|line| line.1 <= y);
+        let Some((start, top, line)) = line.or(self.lines.first()) else {
+            return 0;
+        };
+        let spot = point(position.x - bounds.left(), (y - *top).max(px(0.)));
+        match line.closest_index_for_position(spot, LINE) {
+            Ok(index) | Err(index) => start + index.min(line.len()),
+        }
+    }
+
+    /// Where the caret goes for a place in the text, from the top left of the field.
+    fn spot(&self, index: usize) -> Point<Pixels> {
+        let line = self.lines.iter().rev().find(|line| line.0 <= index);
+        line.and_then(|(start, top, line)| {
+            let spot = line.position_for_index((index - start).min(line.len()), LINE)?;
+            Some(point(spot.x, spot.y + *top))
+        })
+        .unwrap_or_default()
+    }
+
+    fn move_line(&mut self, down: bool, cx: &mut Context<Self>) {
+        let Some(bounds) = self.bounds else {
+            return;
+        };
+        let by = if down { LINE * 1.5 } else { LINE * -0.5 };
+        let target = bounds.origin + self.spot(self.cursor()) + point(px(0.), by);
+        let to = if target.y < bounds.top() {
             0
         } else {
-            line.closest_index_for_x(position.x - bounds.left())
+            self.at(target)
+        };
+        self.move_to(to, cx);
+    }
+
+    fn enter(&mut self, _: &Enter, window: &mut Window, cx: &mut Context<Self>) {
+        if self.several {
+            self.replace_text_in_range(
+                None, "
+", window, cx,
+            );
+        } else {
+            window.dispatch_action(Box::new(Done), cx);
+        }
+    }
+
+    fn up(&mut self, _: &Up, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_line(false, cx);
+    }
+
+    fn down(&mut self, _: &Down, window: &mut Window, cx: &mut Context<Self>) {
+        if self.several {
+            self.move_line(true, cx);
+        } else {
+            window.dispatch_action(Box::new(Done), cx);
         }
     }
 
@@ -240,7 +311,16 @@ impl TextField {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.replace_text_in_range(None, &text.replace(['\n', '\r'], " "), window, cx);
+            self.replace_text_in_range(None, &self.cleaned(&text), window, cx);
+        }
+    }
+
+    fn cleaned(&self, text: &str) -> String {
+        let text = text.replace('\r', "");
+        if self.several {
+            text
+        } else {
+            text.replace('\n', " ")
         }
     }
 
@@ -259,7 +339,7 @@ impl TextField {
 
     /// The first press clears the text, the second one leaves the field.
     fn leave(&mut self, _: &Leave, _: &mut Window, cx: &mut Context<Self>) {
-        if self.content.is_empty() {
+        if self.content.is_empty() || self.several || self.placeholder.is_empty() {
             cx.propagate();
         } else {
             self.set_text("", cx);
@@ -395,11 +475,11 @@ impl EntityInputHandler for TextField {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let line = self.line.as_ref()?;
         let range = self.bytes_of(&range);
+        let (from, to) = (self.spot(range.start), self.spot(range.end));
         Some(Bounds::from_corners(
-            point(bounds.left() + line.x_for_index(range.start), bounds.top()),
-            point(bounds.left() + line.x_for_index(range.end), bounds.bottom()),
+            bounds.origin + from,
+            bounds.origin + to + point(px(0.), LINE),
         ))
     }
 
@@ -413,15 +493,76 @@ impl EntityInputHandler for TextField {
     }
 }
 
+/// Selection and caret, painted below the text.
 struct Drawn {
-    line: Option<ShapedLine>,
-    cursor: Option<PaintQuad>,
-    selection: Option<PaintQuad>,
+    marks: Vec<PaintQuad>,
 }
 
-struct TextLine(Entity<TextField>);
+struct TextLines(Entity<TextField>);
 
-impl Element for TextLine {
+impl TextLines {
+    /// Shapes the text for a width. One line never wraps.
+    fn shape(
+        &self,
+        width: Option<Pixels>,
+        window: &mut Window,
+        cx: &App,
+    ) -> Vec<(usize, Pixels, WrappedLine)> {
+        let field = self.0.read(cx);
+        let style = window.text_style();
+        let (text, color) = if field.content.is_empty() {
+            (field.placeholder.clone(), theme::text_faint())
+        } else {
+            (field.content.clone(), style.color)
+        };
+        let run = TextRun {
+            len: text.len(),
+            font: style.font(),
+            color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let underline = Some(UnderlineStyle {
+            color: Some(color),
+            thickness: px(1.),
+            wavy: false,
+        });
+        let runs = match &field.marked {
+            Some(marked) => vec![
+                TextRun {
+                    len: marked.start,
+                    ..run.clone()
+                },
+                TextRun {
+                    len: marked.len(),
+                    underline,
+                    ..run.clone()
+                },
+                TextRun {
+                    len: text.len() - marked.end,
+                    ..run
+                },
+            ],
+            None => vec![run],
+        };
+        let size = style.font_size.to_pixels(window.rem_size());
+        let width = width.filter(|_| field.several);
+        let shaped = window
+            .text_system()
+            .shape_text(text, size, &runs, width, None);
+        let (mut start, mut top) = (0, px(0.));
+        let place = |line: WrappedLine| {
+            let placed = (start, top, line);
+            start += placed.2.len() + 1;
+            top += placed.2.size(LINE).height;
+            placed
+        };
+        shaped.into_iter().flatten().map(place).collect()
+    }
+}
+
+impl Element for TextLines {
     type RequestLayoutState = ();
     type PrepaintState = Drawn;
 
@@ -442,8 +583,24 @@ impl Element for TextLine {
     ) -> (LayoutId, ()) {
         let mut style = Style::default();
         style.size.width = relative(1.).into();
-        style.size.height = window.line_height().into();
-        (window.request_layout(style, [], cx), ())
+        if !self.0.read(cx).several {
+            style.size.height = LINE.into();
+            return (window.request_layout(style, [], cx), ());
+        }
+        let this = Self(self.0.clone());
+        let measure = move |known: Size<Option<Pixels>>,
+                            space: Size<AvailableSpace>,
+                            window: &mut Window,
+                            cx: &mut App| {
+            let width = known.width.or(match space.width {
+                AvailableSpace::Definite(width) => Some(width),
+                _ => None,
+            });
+            let lines = this.shape(width, window, cx);
+            let height = lines.last().map_or(LINE, |l| l.1 + l.2.size(LINE).height);
+            size(width.unwrap_or(px(0.)), height.max(LINE * 3.))
+        };
+        (window.request_measured_layout(style, measure), ())
     }
 
     fn prepaint(
@@ -455,67 +612,34 @@ impl Element for TextLine {
         window: &mut Window,
         cx: &mut App,
     ) -> Drawn {
-        let field = self.0.read(cx);
-        let style = window.text_style();
-        let (text, color) = if field.content.is_empty() {
-            (field.placeholder.clone(), theme::text_muted())
-        } else {
-            (field.content.clone(), style.color)
-        };
-        let run = TextRun {
-            len: text.len(),
-            font: style.font(),
-            color,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let underline = Some(UnderlineStyle {
-            color: Some(color),
-            thickness: px(1.),
-            wavy: false,
-        });
-        let runs = match &field.marked {
-            Some(marked) => [
-                TextRun {
-                    len: marked.start,
-                    ..run.clone()
-                },
-                TextRun {
-                    len: marked.len(),
-                    underline,
-                    ..run.clone()
-                },
-                TextRun {
-                    len: text.len() - marked.end,
-                    ..run
-                },
-            ]
-            .into_iter()
-            .filter(|run| run.len > 0)
-            .collect(),
-            None => vec![run],
-        };
-        let size = style.font_size.to_pixels(window.rem_size());
-        let line = window.text_system().shape_line(text, size, &runs, None);
-        let x = |index| bounds.left() + line.x_for_index(index);
-        let (mut cursor, mut selection) = (None, None);
-        if field.selected.is_empty() && field.caret_visible() {
-            let area = Bounds::new(
-                point(x(field.cursor()), bounds.top() + px(1.)),
-                gpui::size(px(1.), px(16.)),
+        let lines = self.shape(Some(bounds.size.width), window, cx);
+        let marks = self.0.update(cx, |field, _| {
+            field.lines = lines;
+            field.bounds = Some(bounds);
+            let origin = bounds.origin;
+            if field.selected.is_empty() {
+                let caret = field.focus.is_focused(window) && field.caret_visible();
+                let spot = origin + field.spot(field.cursor()) + point(px(0.), px(1.));
+                let caret =
+                    caret.then(|| fill(Bounds::new(spot, size(px(1.), px(16.))), theme::text()));
+                return caret.into_iter().collect();
+            }
+            let (from, to) = (
+                field.spot(field.selected.start),
+                field.spot(field.selected.end),
             );
-            cursor = Some(fill(area, theme::text()));
-        } else if !field.selected.is_empty() {
-            let from = point(x(field.selected.start), bounds.top());
-            let to = point(x(field.selected.end), bounds.bottom());
-            selection = Some(fill(Bounds::from_corners(from, to), rgba(0xffffff2e)));
-        }
-        Drawn {
-            line: Some(line),
-            cursor,
-            selection,
-        }
+            let mut marks = Vec::new();
+            let mut y = from.y;
+            while y <= to.y {
+                let left = if y == from.y { from.x } else { px(0.) };
+                let right = if y == to.y { to.x } else { bounds.size.width };
+                let area = Bounds::from_corners(point(left, y), point(right, y + LINE));
+                marks.push(fill(area + origin, rgba(0xffffff2e)));
+                y += LINE;
+            }
+            marks
+        });
+        Drawn { marks }
     }
 
     fn paint(
@@ -530,30 +654,32 @@ impl Element for TextLine {
     ) {
         let focus = self.0.read(cx).focus.clone();
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.0.clone()), cx);
-        if let Some(selection) = drawn.selection.take() {
-            window.paint_quad(selection);
+        for mark in drawn.marks.drain(..) {
+            window.paint_quad(mark);
         }
-        let Some(line) = drawn.line.take() else {
-            return;
-        };
-        let _ = line.paint(
-            bounds.origin,
-            window.line_height(),
-            TextAlign::Left,
-            None,
-            window,
-            cx,
-        );
-        if focus.is_focused(window)
-            && let Some(cursor) = drawn.cursor.take()
-        {
-            window.paint_quad(cursor);
-        }
-        self.0.update(cx, |field, _| {
-            field.line = Some(line);
-            field.bounds = Some(bounds);
+        self.0.update(cx, |field, cx| {
+            for (_, top, line) in &field.lines {
+                let origin = bounds.origin + point(px(0.), *top);
+                let _ = line.paint(origin, LINE, TextAlign::Left, None, window, cx);
+            }
         });
     }
+}
+
+/// A field in a visible box, for dialogs and forms.
+pub fn boxed(field: Entity<TextField>) -> Div {
+    div()
+        .w_full()
+        .min_h(px(36.))
+        .px(px(11.))
+        .py(px(8.))
+        .flex()
+        .items_center()
+        .rounded(theme::CONTROL_CORNER)
+        .bg(theme::back())
+        .border_1()
+        .border_color(theme::line_strong())
+        .child(field)
 }
 
 impl Render for TextField {
@@ -569,7 +695,10 @@ impl Render for TextField {
             .cursor(CursorStyle::IBeam)
             .flex_1()
             .overflow_hidden()
-            .line_height(px(18.))
+            .line_height(LINE)
+            .on_action(cx.listener(Self::enter))
+            .on_action(cx.listener(Self::up))
+            .on_action(cx.listener(Self::down))
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::backspace_word))
             .on_action(cx.listener(Self::delete))
@@ -594,7 +723,7 @@ impl Render for TextField {
                 cx.listener(|field, _, _, _| field.selecting = false),
             )
             .on_mouse_move(cx.listener(Self::mouse_move))
-            .child(TextLine(cx.entity()))
+            .child(TextLines(cx.entity()))
     }
 }
 

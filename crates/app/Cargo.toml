@@ -9,25 +9,26 @@ publish.workspace = true
 [features]
 # Places the window where it disturbs nobody and steers it from standard input. Never part of a
 # release.
-testing = ["dep:capture", "image/png", "windows/Win32_Graphics_Gdi", "windows/Win32_Graphics_Direct3D11"]
+testing = ["dep:capture"]
 
 [lints]
 workspace = true
 
 [dependencies]
 capture = { workspace = true, optional = true }
+anyhow = "1"
+edit.workspace = true
 futures = "0.3"
 gpu.workspace = true
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 gpui_renderer_d3d11 = "=0.3.0"
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image.workspace = true
+icons.workspace = true
 library.workspace = true
 media.workspace = true
 raw-window-handle = "0.6"
+serde_json.workspace = true
+settings.workspace = true
 unicode-segmentation = "1"
-windows = { workspace = true, features = [
-    "Win32_Globalization",
-    "Win32_System_Time",
-    "Win32_UI_WindowsAndMessaging",
-] }
+windows.workspace = true

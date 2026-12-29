@@ -1,8 +1,14 @@
-use crate::{Clip, Game, Marker, Match, Outcome, Result, Track, TrackKind};
+use crate::{
+    Album, Clip, Edit, Export, Game, Kind, Marker, Match, Outcome, Result, Track, TrackKind,
+};
 use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-const SCHEMA: &str = "
+/// What each version added. A library of any age is brought up to date step by step.
+const VERSIONS: [&str; 2] = [FIRST, SECOND];
+
+const FIRST: &str = "
 CREATE TABLE play (
     id       INTEGER PRIMARY KEY,
     game     TEXT NOT NULL,
@@ -45,12 +51,62 @@ CREATE TABLE track (
 PRAGMA user_version = 1;
 ";
 
+const SECOND: &str = "
+ALTER TABLE play ADD COLUMN session TEXT;
+CREATE UNIQUE INDEX play_session ON play (session);
+ALTER TABLE clip ADD COLUMN kind TEXT NOT NULL DEFAULT 'saved';
+ALTER TABLE clip ADD COLUMN created INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE clip ADD COLUMN fps INTEGER NOT NULL DEFAULT 60;
+ALTER TABLE clip ADD COLUMN bytes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE clip ADD COLUMN views INTEGER NOT NULL DEFAULT 0;
+UPDATE clip SET created = (SELECT started FROM play WHERE play.id = clip.play);
+UPDATE clip SET kind = 'auto' WHERE title NOT LIKE 'Saved with%';
+ALTER TABLE track ADD COLUMN volume REAL NOT NULL DEFAULT 1;
+CREATE TABLE tag (
+    clip INTEGER NOT NULL REFERENCES clip ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (clip, name)
+) STRICT;
+CREATE TABLE album (
+    id      INTEGER PRIMARY KEY,
+    name    TEXT NOT NULL,
+    created INTEGER NOT NULL
+) STRICT;
+CREATE TABLE album_clip (
+    album INTEGER NOT NULL REFERENCES album ON DELETE CASCADE,
+    clip  INTEGER NOT NULL REFERENCES clip ON DELETE CASCADE,
+    place INTEGER NOT NULL,
+    PRIMARY KEY (album, clip)
+) STRICT;
+CREATE TABLE edit (
+    id        INTEGER PRIMARY KEY,
+    name      TEXT NOT NULL,
+    created   INTEGER NOT NULL,
+    changed   INTEGER NOT NULL,
+    length_ms INTEGER NOT NULL,
+    width     INTEGER NOT NULL,
+    height    INTEGER NOT NULL,
+    body      TEXT NOT NULL
+) STRICT;
+CREATE TABLE export (
+    id        INTEGER PRIMARY KEY,
+    name      TEXT NOT NULL,
+    file      TEXT NOT NULL,
+    created   INTEGER NOT NULL,
+    length_ms INTEGER NOT NULL,
+    bytes     INTEGER NOT NULL
+) STRICT;
+PRAGMA user_version = 2;
+";
+
 pub struct NewMatch<'a> {
     pub game: Game,
     pub map: Option<&'a str>,
     pub outcome: Option<Outcome>,
     pub score: Option<(u32, u32)>,
     pub started: i64,
+    /// Clips with the same session belong to the same match.
+    pub session: Option<&'a str>,
 }
 
 pub struct NewClip<'a> {
@@ -63,6 +119,17 @@ pub struct NewClip<'a> {
     pub size: (u32, u32),
     pub markers: &'a [Marker],
     pub tracks: &'a [Track],
+    pub kind: Kind,
+    pub created: i64,
+    pub fps: u32,
+    pub bytes: u64,
+}
+
+/// A clip in the trash, and since when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Trashed {
+    pub clip: Clip,
+    pub since: i64,
 }
 
 pub struct Library {
@@ -79,9 +146,9 @@ impl Library {
     fn prepare(db: Connection, folder: &Path) -> Result<Self> {
         db.pragma_update(None, "foreign_keys", true)?;
         db.pragma_update(None, "journal_mode", "WAL")?;
-        let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if version == 0 {
-            db.execute_batch(&format!("BEGIN; {SCHEMA} COMMIT;"))?;
+        let version: u32 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        for step in VERSIONS.iter().skip(version as usize) {
+            db.execute_batch(&format!("BEGIN; {step} COMMIT;"))?;
         }
         Ok(Self {
             db,
@@ -95,9 +162,12 @@ impl Library {
 
     /// Everything that is not in the trash, newest match first.
     pub fn matches(&self) -> Result<Vec<Match>> {
+        let mut clips: HashMap<i64, Vec<Clip>> = HashMap::new();
+        for (play, clip, _) in self.clips("trashed IS NULL")? {
+            clips.entry(play).or_default().push(clip);
+        }
         let mut plays = self.db.prepare(
             "SELECT id, game, map, outcome, own, other, started FROM play
-             WHERE EXISTS (SELECT 1 FROM clip WHERE play = play.id AND trashed IS NULL)
              ORDER BY started DESC, id DESC",
         )?;
         let rows = plays.query_map([], |row| {
@@ -114,20 +184,40 @@ impl Library {
             })
         })?;
         let mut matches = rows.collect::<Result<Vec<_>>>()?;
-        for found in &mut matches {
-            found.clips = self.clips(found.id)?;
-        }
+        matches.retain_mut(|found| match clips.remove(&found.id) {
+            Some(own) => {
+                found.clips = own;
+                true
+            }
+            None => false,
+        });
         Ok(matches)
     }
 
-    fn clips(&self, play: i64) -> Result<Vec<Clip>> {
-        let mut query = self.db.prepare_cached(
-            "SELECT id, title, detail, weapon, file, length_ms, width, height, favorite, trim_from, trim_to
-             FROM clip WHERE play = ? AND trashed IS NULL ORDER BY id",
-        )?;
-        let rows = query.query_map([play], |row| {
+    /// What is in the trash, newest first.
+    pub fn trashed(&self) -> Result<Vec<Trashed>> {
+        let mut all: Vec<Trashed> = self
+            .clips("trashed IS NOT NULL")?
+            .into_iter()
+            .map(|(_, clip, since)| Trashed {
+                clip,
+                since: since.unwrap_or(0),
+            })
+            .collect();
+        all.sort_by_key(|trashed| std::cmp::Reverse(trashed.since));
+        Ok(all)
+    }
+
+    /// Clips with the match they belong to and since when they are in the trash.
+    fn clips(&self, which: &str) -> Result<Vec<(i64, Clip, Option<i64>)>> {
+        let mut query = self.db.prepare(&format!(
+            "SELECT id, title, detail, weapon, file, length_ms, width, height, favorite, trim_from,
+             trim_to, kind, created, fps, bytes, views, play, trashed
+             FROM clip WHERE {which} ORDER BY play, id"
+        ))?;
+        let rows = query.query_map([], |row| {
             let trim: (Option<u32>, Option<u32>) = (row.get(9)?, row.get(10)?);
-            Ok(Clip {
+            let clip = Clip {
                 id: row.get(0)?,
                 title: row.get(1)?,
                 detail: row.get(2)?,
@@ -139,56 +229,118 @@ impl Library {
                 trim: trim.0.zip(trim.1),
                 markers: Vec::new(),
                 tracks: Vec::new(),
-            })
+                kind: Kind::from_key(&row.get::<_, String>(11)?),
+                created: row.get(12)?,
+                fps: row.get(13)?,
+                bytes: row.get::<_, i64>(14)? as u64,
+                views: row.get(15)?,
+                tags: Vec::new(),
+            };
+            Ok((row.get(16)?, clip, row.get(17)?))
         })?;
         let mut clips = rows.collect::<Result<Vec<_>>>()?;
-        for clip in &mut clips {
-            let mut query = self
-                .db
-                .prepare_cached("SELECT at_ms, label FROM marker WHERE clip = ? ORDER BY at_ms")?;
-            let markers = query.query_map([clip.id], |row| {
-                Ok(Marker {
-                    at_ms: row.get(0)?,
-                    label: row.get(1)?,
-                })
-            })?;
-            clip.markers = markers.collect::<Result<_>>()?;
-            let mut query = self.db.prepare_cached(
-                "SELECT kind, name, stream, muted FROM track WHERE clip = ? ORDER BY stream",
-            )?;
-            let tracks = query.query_map([clip.id], |row| {
-                Ok(Track {
-                    kind: track_from(&row.get::<_, String>(0)?),
-                    name: row.get(1)?,
-                    stream: row.get(2)?,
-                    muted: row.get(3)?,
-                })
-            })?;
-            clip.tracks = tracks.collect::<Result<_>>()?;
+        let places: HashMap<i64, usize> =
+            clips.iter().enumerate().map(|(n, c)| (c.1.id, n)).collect();
+
+        let mut query = self
+            .db
+            .prepare("SELECT clip, at_ms, label FROM marker ORDER BY clip, at_ms")?;
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            if let Some(&n) = places.get(&row.get(0)?) {
+                clips[n].1.markers.push(Marker {
+                    at_ms: row.get(1)?,
+                    label: row.get(2)?,
+                });
+            }
+        }
+        let mut query = self.db.prepare(
+            "SELECT clip, kind, name, stream, muted, volume FROM track ORDER BY clip, stream",
+        )?;
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            if let Some(&n) = places.get(&row.get(0)?) {
+                clips[n].1.tracks.push(Track {
+                    kind: track_from(&row.get::<_, String>(1)?),
+                    name: row.get(2)?,
+                    stream: row.get(3)?,
+                    muted: row.get(4)?,
+                    volume: row.get(5)?,
+                });
+            }
+        }
+        let mut query = self
+            .db
+            .prepare("SELECT clip, name FROM tag ORDER BY clip, name")?;
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            if let Some(&n) = places.get(&row.get(0)?) {
+                clips[n].1.tags.push(row.get(1)?);
+            }
         }
         Ok(clips)
     }
 
     pub fn add_match(&mut self, new: &NewMatch) -> Result<i64> {
         self.db.execute(
-            "INSERT INTO play (game, map, outcome, own, other, started) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO play (game, map, outcome, own, other, started, session)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
             params![
                 new.game.key(),
                 new.map,
                 new.outcome.map(outcome_key),
                 new.score.map(|s| s.0),
                 new.score.map(|s| s.1),
-                new.started
+                new.started,
+                new.session,
             ],
         )?;
         Ok(self.db.last_insert_rowid())
     }
 
+    /// The match of a session. What became known about it since is filled in.
+    pub fn match_of_session(&mut self, new: &NewMatch) -> Result<i64> {
+        let known = self
+            .db
+            .query_row(
+                "SELECT id FROM play WHERE session = ?",
+                [new.session],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(id) = known.filter(|_| new.session.is_some()) else {
+            return self.add_match(new);
+        };
+        self.db.execute(
+            "UPDATE play SET map = coalesce(?, map), outcome = coalesce(?, outcome),
+             own = coalesce(?, own), other = coalesce(?, other) WHERE id = ?",
+            params![
+                new.map,
+                new.outcome.map(outcome_key),
+                new.score.map(|s| s.0),
+                new.score.map(|s| s.1),
+                id
+            ],
+        )?;
+        Ok(id)
+    }
+
+    /// Whether a file is in the library already, in the trash or not.
+    pub fn has_file(&self, file: &Path) -> Result<bool> {
+        let found = self.db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM clip WHERE file = ?)",
+            [file.to_string_lossy()],
+            |row| row.get(0),
+        )?;
+        Ok(found)
+    }
+
     pub fn add_clip(&mut self, play: i64, new: &NewClip) -> Result<i64> {
         let transaction = self.db.transaction()?;
         transaction.execute(
-            "INSERT INTO clip (play, title, detail, weapon, file, length_ms, width, height)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO clip (play, title, detail, weapon, file, length_ms, width, height, kind,
+             created, fps, bytes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 play,
                 new.title,
@@ -197,7 +349,11 @@ impl Library {
                 new.file.to_string_lossy(),
                 new.length_ms,
                 new.size.0,
-                new.size.1
+                new.size.1,
+                new.kind.key(),
+                new.created,
+                new.fps,
+                new.bytes as i64,
             ],
         )?;
         let id = transaction.last_insert_rowid();
@@ -210,13 +366,15 @@ impl Library {
         }
         for track in new.tracks {
             transaction.execute(
-                "INSERT INTO track (clip, stream, kind, name, muted) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO track (clip, stream, kind, name, muted, volume)
+                 VALUES (?, ?, ?, ?, ?, ?)",
                 params![
                     id,
                     track.stream,
                     track_key(track.kind),
                     track.name,
-                    track.muted
+                    track.muted,
+                    track.volume,
                 ],
             )?;
         }
@@ -248,6 +406,214 @@ impl Library {
             "UPDATE track SET muted = ? WHERE clip = ? AND stream = ?",
             row,
         )?;
+        Ok(())
+    }
+
+    pub fn set_volume(&self, clip: i64, stream: u32, volume: f32) -> Result<()> {
+        self.db.execute(
+            "UPDATE track SET volume = ? WHERE clip = ? AND stream = ?",
+            params![volume, clip, stream],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_title(&self, clip: i64, title: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE clip SET title = ? WHERE id = ?",
+            params![title, clip],
+        )?;
+        Ok(())
+    }
+
+    pub fn count_view(&self, clip: i64) -> Result<()> {
+        self.db
+            .execute("UPDATE clip SET views = views + 1 WHERE id = ?", [clip])?;
+        Ok(())
+    }
+
+    pub fn add_marker(&self, clip: i64, marker: &Marker) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO marker (clip, at_ms, label) VALUES (?, ?, ?)",
+            params![clip, marker.at_ms, marker.label],
+        )?;
+        Ok(())
+    }
+
+    pub fn add_tag(&self, clip: i64, name: &str) -> Result<()> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO tag (clip, name) VALUES (?, ?)",
+            params![clip, name],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_tag(&self, clip: i64, name: &str) -> Result<()> {
+        self.db.execute(
+            "DELETE FROM tag WHERE clip = ? AND name = ?",
+            params![clip, name],
+        )?;
+        Ok(())
+    }
+
+    pub fn albums(&self) -> Result<Vec<Album>> {
+        let mut query = self
+            .db
+            .prepare("SELECT id, name, created FROM album ORDER BY name COLLATE NOCASE")?;
+        let rows = query.query_map([], |row| {
+            Ok(Album {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                created: row.get(2)?,
+                clips: Vec::new(),
+            })
+        })?;
+        let mut albums = rows.collect::<Result<Vec<_>>>()?;
+        let mut query = self.db.prepare(
+            "SELECT clip FROM album_clip JOIN clip ON clip.id = clip
+             WHERE album = ? AND trashed IS NULL ORDER BY place",
+        )?;
+        for album in &mut albums {
+            album.clips = query
+                .query_map([album.id], |row| row.get(0))?
+                .collect::<Result<_>>()?;
+        }
+        Ok(albums)
+    }
+
+    pub fn add_album(&self, name: &str, now: i64) -> Result<i64> {
+        self.db.execute(
+            "INSERT INTO album (name, created) VALUES (?, ?)",
+            params![name, now],
+        )?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    pub fn rename_album(&self, album: i64, name: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE album SET name = ? WHERE id = ?",
+            params![name, album],
+        )?;
+        Ok(())
+    }
+
+    /// Removes the album. Its clips stay in the library.
+    pub fn remove_album(&self, album: i64) -> Result<()> {
+        self.db.execute("DELETE FROM album WHERE id = ?", [album])?;
+        Ok(())
+    }
+
+    pub fn put_in_album(&self, album: i64, clip: i64) -> Result<()> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO album_clip (album, clip, place)
+             VALUES (?1, ?2, (SELECT coalesce(max(place), 0) + 1 FROM album_clip WHERE album = ?1))",
+            params![album, clip],
+        )?;
+        Ok(())
+    }
+
+    pub fn take_out_of_album(&self, album: i64, clip: i64) -> Result<()> {
+        self.db.execute(
+            "DELETE FROM album_clip WHERE album = ? AND clip = ?",
+            params![album, clip],
+        )?;
+        Ok(())
+    }
+
+    /// Saved edits, the last changed first.
+    pub fn edits(&self) -> Result<Vec<Edit>> {
+        let mut query = self.db.prepare(
+            "SELECT id, name, created, changed, length_ms, width, height FROM edit
+             ORDER BY changed DESC",
+        )?;
+        let rows = query.query_map([], |row| {
+            Ok(Edit {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                created: row.get(2)?,
+                changed: row.get(3)?,
+                length_ms: row.get(4)?,
+                size: (row.get(5)?, row.get(6)?),
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn edit_body(&self, edit: i64) -> Result<String> {
+        self.db
+            .query_row("SELECT body FROM edit WHERE id = ?", [edit], |row| {
+                row.get(0)
+            })
+    }
+
+    /// Stores an edit, as a new one when its id is 0. Returns the id.
+    pub fn save_edit(&self, edit: &Edit, body: &str) -> Result<i64> {
+        let id = (edit.id != 0).then_some(edit.id);
+        self.db.execute(
+            "INSERT INTO edit (id, name, created, changed, length_ms, width, height, body)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT (id) DO UPDATE SET name = ?2, changed = ?4, length_ms = ?5, width = ?6,
+             height = ?7, body = ?8",
+            params![
+                id,
+                edit.name,
+                edit.created,
+                edit.changed,
+                edit.length_ms,
+                edit.size.0,
+                edit.size.1,
+                body
+            ],
+        )?;
+        Ok(id.unwrap_or_else(|| self.db.last_insert_rowid()))
+    }
+
+    pub fn rename_edit(&self, edit: i64, name: &str) -> Result<()> {
+        self.db
+            .execute("UPDATE edit SET name = ? WHERE id = ?", params![name, edit])?;
+        Ok(())
+    }
+
+    pub fn remove_edit(&self, edit: i64) -> Result<()> {
+        self.db.execute("DELETE FROM edit WHERE id = ?", [edit])?;
+        Ok(())
+    }
+
+    /// Finished video files, newest first.
+    pub fn exports(&self) -> Result<Vec<Export>> {
+        let mut query = self.db.prepare(
+            "SELECT id, name, file, created, length_ms, bytes FROM export ORDER BY created DESC",
+        )?;
+        let rows = query.query_map([], |row| {
+            Ok(Export {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                file: row.get::<_, String>(2)?.into(),
+                created: row.get(3)?,
+                length_ms: row.get(4)?,
+                bytes: row.get::<_, i64>(5)? as u64,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn add_export(&self, export: &Export) -> Result<i64> {
+        self.db.execute(
+            "INSERT INTO export (name, file, created, length_ms, bytes) VALUES (?, ?, ?, ?, ?)",
+            params![
+                export.name,
+                export.file.to_string_lossy(),
+                export.created,
+                export.length_ms,
+                export.bytes as i64
+            ],
+        )?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    /// Forgets that a file was made. The file itself stays.
+    pub fn remove_export(&self, export: i64) -> Result<()> {
+        self.db
+            .execute("DELETE FROM export WHERE id = ?", [export])?;
         Ok(())
     }
 
@@ -329,6 +695,7 @@ mod tests {
             outcome: Some(Outcome::Won),
             score: Some((13, 9)),
             started: 2000,
+            session: None,
         };
         let other = NewMatch {
             game: Game::RainbowSixSiege,
@@ -336,6 +703,7 @@ mod tests {
             outcome: Some(Outcome::Lost),
             score: Some((3, 4)),
             started: 1000,
+            session: Some("evening"),
         };
         let play = library.add_match(&mirage).unwrap();
         let track = |stream, kind, name: &str| Track {
@@ -343,6 +711,7 @@ mod tests {
             name: name.into(),
             stream,
             muted: false,
+            volume: 1.,
         };
         let clip = |title, weapon, markers| NewClip {
             title,
@@ -353,6 +722,10 @@ mod tests {
             size: (1920, 1080),
             markers,
             tracks: &[],
+            kind: Kind::Auto,
+            created: 2100,
+            fps: 60,
+            bytes: 1000,
         };
         let kills = [
             Marker {
@@ -451,5 +824,98 @@ mod tests {
         assert_eq!(library.oldest_trash(600).unwrap().unwrap().0, id);
         library.restore(id).unwrap();
         assert_eq!(library.matches().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn brings_old_libraries_up_to_date() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(FIRST).unwrap();
+        db.execute_batch(
+            "INSERT INTO play (id, game, started) VALUES (1, 'cs2', 700);
+             INSERT INTO clip (play, title, file, length_ms, width, height)
+             VALUES (1, 'Ace', 'a.mp4', 9000, 1920, 1080),
+                    (1, 'Saved with F9', 'b.mp4', 9000, 1920, 1080);
+             INSERT INTO track (clip, stream, kind, name) VALUES (1, 0, 'mix', 'Everything');",
+        )
+        .unwrap();
+        let library = Library::prepare(db, Path::new("clips")).unwrap();
+        let clips = library.matches().unwrap().remove(0).clips;
+        assert_eq!((clips[0].kind, clips[1].kind), (Kind::Auto, Kind::Saved));
+        assert_eq!((clips[0].created, clips[0].tracks[0].volume), (700, 1.));
+    }
+
+    #[test]
+    fn collects_the_clips_of_a_session() {
+        let mut library = sample();
+        let again = NewMatch {
+            game: Game::RainbowSixSiege,
+            map: None,
+            outcome: Some(Outcome::Won),
+            score: None,
+            started: 5000,
+            session: Some("evening"),
+        };
+        library.match_of_session(&again).unwrap();
+        let matches = library.matches().unwrap();
+        assert_eq!(matches.len(), 2);
+        let siege = &matches[1];
+        assert_eq!(
+            (siege.map.as_deref(), siege.outcome),
+            (Some("Clubhouse"), Some(Outcome::Won))
+        );
+        let other = NewMatch {
+            session: Some("morning"),
+            ..again
+        };
+        let first = library.match_of_session(&other).unwrap();
+        assert_eq!(library.match_of_session(&other).unwrap(), first);
+    }
+
+    #[test]
+    fn keeps_tags_albums_and_edits() {
+        let library = sample();
+        let clips = library.matches().unwrap().remove(0).clips;
+        let (ace, knife) = (clips[0].id, clips[1].id);
+        library.add_tag(ace, "best").unwrap();
+        library.add_tag(ace, "Best").unwrap();
+        library.set_volume(ace, 1, 0.5).unwrap();
+        library.set_title(ace, "The ace").unwrap();
+        library.count_view(ace).unwrap();
+        let changed = library.matches().unwrap().remove(0).clips.remove(0);
+        assert_eq!(changed.tags, ["best"]);
+        assert_eq!((changed.title.as_str(), changed.views), ("The ace", 1));
+        assert_eq!(changed.tracks[0].volume, 0.5);
+
+        let album = library.add_album("Mirage", 10).unwrap();
+        for clip in [knife, ace, knife] {
+            library.put_in_album(album, clip).unwrap();
+        }
+        assert_eq!(library.albums().unwrap()[0].clips, [knife, ace]);
+        library.trash(knife, 20).unwrap();
+        assert_eq!(library.albums().unwrap()[0].clips, [ace]);
+        assert_eq!(library.trashed().unwrap()[0].clip.id, knife);
+
+        let mut edit = Edit {
+            id: 0,
+            name: "Montage".into(),
+            created: 1,
+            changed: 1,
+            length_ms: 5000,
+            size: (1080, 1920),
+        };
+        edit.id = library.save_edit(&edit, "{}").unwrap();
+        edit.changed = 9;
+        assert_eq!(library.save_edit(&edit, "{\"a\":1}").unwrap(), edit.id);
+        assert_eq!(library.edits().unwrap(), [edit.clone()]);
+        assert_eq!(library.edit_body(edit.id).unwrap(), "{\"a\":1}");
+        library.remove_edit(edit.id).unwrap();
+        assert!(library.edits().unwrap().is_empty());
+    }
+
+    #[test]
+    fn ranks_clips() {
+        let clips = sample().matches().unwrap().remove(0).clips;
+        assert_eq!(clips[0].kills(), (2, 1));
+        assert!(clips[0].score() > clips[1].score());
     }
 }

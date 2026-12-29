@@ -1,0 +1,1217 @@
+//! Every setting, sorted into pages.
+
+use crate::controls::{
+    Button, Segments, Select, Slider, Switch, heading, icon, keycap, row, rows, title,
+};
+use crate::overlay;
+use crate::scroller::Scroller;
+use crate::store::{prefs, prefs_entity, set_prefs, store};
+use crate::{format, recorder, theme};
+use gpui::prelude::*;
+use gpui::*;
+use settings::{ClipSound, Corner, Encoder, Hotkey, KeepIn, Quality, Settings};
+
+const PAGES: [(&str, &str); 10] = [
+    ("Recording", "record"),
+    ("Sound", "speaker-high"),
+    ("Keys", "keyboard"),
+    ("Auto clips", "magic-wand"),
+    ("Overlay", "app-window"),
+    ("Storage", "hard-drives"),
+    ("Editor", "scissors"),
+    ("Appearance", "palette"),
+    ("Performance", "gauge"),
+    ("About", "info"),
+];
+
+pub struct SettingsPage {
+    page: &'static str,
+    /// The key that is being changed right now.
+    listening: Option<usize>,
+    focus: FocusHandle,
+}
+
+type Slot = fn(&mut Settings) -> &mut Option<Hotkey>;
+
+const KEYS: [(&str, &str, Slot); 6] = [
+    (
+        "Save a clip",
+        "Tap for a short clip, hold for a long one",
+        |s| &mut s.keys.clip,
+    ),
+    (
+        "Mark a moment",
+        "Leaves a mark in the recording without saving a clip",
+        |s| &mut s.keys.bookmark,
+    ),
+    (
+        "Start or stop recording",
+        "Records until you press it again",
+        |s| &mut s.keys.record,
+    ),
+    ("Screenshot", "Saves the current picture of the game", |s| {
+        &mut s.keys.screenshot
+    }),
+    (
+        "Mute microphone",
+        "Only in recordings, not in your voice chat",
+        |s| &mut s.keys.mute_mic,
+    ),
+    (
+        "Open the panel",
+        "Your latest clips, on top of the game",
+        |s| &mut s.keys.panel,
+    ),
+];
+
+/// The hotkey that was pressed, unless it is only Ctrl, Shift or Alt.
+fn hotkey_of(stroke: &Keystroke) -> Option<Hotkey> {
+    let name = match stroke.key.as_str() {
+        "pageup" => "Page Up",
+        "pagedown" => "Page Down",
+        "printscreen" => "Print Screen",
+        "scrolllock" => "Scroll Lock",
+        "capslock" => "Caps Lock",
+        other => other,
+    };
+    let mut hotkey: Hotkey = name.to_uppercase().parse().or_else(|_| name.parse()).ok()?;
+    let held = &stroke.modifiers;
+    (hotkey.ctrl, hotkey.shift, hotkey.alt, hotkey.win) =
+        (held.control, held.shift, held.alt, held.platform);
+    Some(hotkey)
+}
+
+fn switch(
+    id: &'static str,
+    title: &'static str,
+    about: &'static str,
+    on: bool,
+    change: impl Fn(&mut Settings, bool) + 'static,
+) -> Div {
+    row(
+        title,
+        about,
+        Switch::new(id, on, move |on, _, cx| set_prefs(cx, |s| change(s, on))),
+    )
+}
+
+fn slide(
+    id: &'static str,
+    title: &'static str,
+    about: &'static str,
+    value: (f32, String),
+    range: std::ops::RangeInclusive<f32>,
+    step: f32,
+    change: impl Fn(&mut Settings, f32) + 'static,
+) -> Div {
+    row(
+        title,
+        about,
+        div()
+            .w(px(320.))
+            .flex()
+            .items_center()
+            .gap(px(14.))
+            .child(
+                Slider::new(id, value.0, range, move |v, _, _, cx| {
+                    set_prefs(cx, |s| change(s, v))
+                })
+                .step(step)
+                .accent(),
+            )
+            .child(
+                div()
+                    .w(px(112.))
+                    .flex_none()
+                    .text_right()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_features(theme::steady_digits())
+                    .child(value.1),
+            ),
+    )
+}
+
+fn choose<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    title: &'static str,
+    about: &'static str,
+    options: Vec<(T, &'static str)>,
+    now: T,
+    change: impl Fn(&mut Settings, T) + 'static,
+) -> Div {
+    let current = options.iter().position(|option| option.0 == now);
+    let names: Vec<_> = options.iter().map(|option| option.1).collect();
+    row(
+        title,
+        about,
+        Select::new(id, names, current, move |index, _, cx| {
+            set_prefs(cx, |s| change(s, options[index].0));
+        })
+        .width(190.),
+    )
+}
+
+fn section(name: &'static str, lines: Vec<Div>) -> Div {
+    div()
+        .mt(px(26.))
+        .child(heading(name).mb(px(10.)))
+        .child(rows(lines))
+}
+
+impl SettingsPage {
+    pub fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe(&prefs_entity(cx), |_, _, cx| cx.notify())
+            .detach();
+        Self {
+            page: "Recording",
+            listening: None,
+            focus: cx.focus_handle(),
+        }
+    }
+
+    pub fn show(&mut self, page: &'static str, cx: &mut Context<Self>) {
+        (self.page, self.listening) = (page, None);
+        cx.notify();
+    }
+
+    fn recording(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let s = prefs(cx).recording.clone();
+        // What a minute takes, video and four tracks of sound.
+        let minute = u64::from(s.bitrate) * 60 / 8 * 1_000_000 + 4 * 1_400_000;
+        let kept = minute * u64::from(s.kept) / 60;
+        let quality = Quality::ALL.map(|q| (q, q.name())).to_vec();
+        vec![
+            section(
+                "While you play",
+                vec![
+                    switch(
+                        "replay",
+                        "Keep the last minutes",
+                        "So you can save something after it happened",
+                        s.replay,
+                        |s, on| s.recording.replay = on,
+                    ),
+                    switch(
+                        "whole",
+                        "Record whole matches",
+                        "Every match from start to end, as one long video",
+                        s.whole_matches,
+                        |s, on| s.recording.whole_matches = on,
+                    ),
+                    slide(
+                        "clip",
+                        "Length of a clip",
+                        "For a tap on the clip key",
+                        (s.clip as f32, format::seconds(s.clip)),
+                        10. ..=120.,
+                        5.,
+                        |s, v| s.recording.clip = v as u32,
+                    ),
+                    slide(
+                        "long",
+                        "Length of a long clip",
+                        "For holding the clip key down",
+                        (s.long_clip as f32, format::seconds(s.long_clip)),
+                        30. ..=600.,
+                        30.,
+                        |s, v| s.recording.long_clip = v as u32,
+                    ),
+                    slide(
+                        "kept",
+                        "Kept to clip from",
+                        "About this much space is used while you play",
+                        (
+                            s.kept as f32,
+                            format!("{}, {}", format::seconds(s.kept), format::bytes(kept)),
+                        ),
+                        60. ..=900.,
+                        60.,
+                        |s, v| s.recording.kept = v as u32,
+                    ),
+                    choose(
+                        "where",
+                        "Kept in",
+                        "Memory spares your drive but takes it from your games",
+                        vec![(KeepIn::Drive, "A drive"), (KeepIn::Memory, "Memory")],
+                        s.keep_in,
+                        |s, v| s.recording.keep_in = v,
+                    ),
+                ],
+            ),
+            section(
+                "Picture",
+                vec![
+                    choose(
+                        "quality",
+                        "Resolution",
+                        "Games with a higher resolution are scaled down",
+                        quality,
+                        s.quality,
+                        |s, v| s.recording.quality = v,
+                    ),
+                    choose(
+                        "fps",
+                        "Pictures per second",
+                        "60 is right for almost everything",
+                        vec![
+                            (30, "30"),
+                            (60, "60"),
+                            (90, "90"),
+                            (120, "120"),
+                            (144, "144"),
+                        ],
+                        s.fps,
+                        |s, v| s.recording.fps = v,
+                    ),
+                    slide(
+                        "bitrate",
+                        "Quality",
+                        "Higher looks better in fast scenes and takes more space",
+                        (s.bitrate as f32, format!("{} Mbit/s", s.bitrate)),
+                        5. ..=80.,
+                        5.,
+                        |s, v| s.recording.bitrate = v as u32,
+                    ),
+                    choose(
+                        "encoder",
+                        "Video chip",
+                        "Automatic picks the one that costs the least",
+                        vec![
+                            (Encoder::Auto, "Automatic"),
+                            (Encoder::Nvidia, "NVIDIA"),
+                            (Encoder::Windows, "AMD, Intel, others"),
+                            (Encoder::Software, "Processor (slow)"),
+                        ],
+                        s.encoder,
+                        |s, v| s.recording.encoder = v,
+                    ),
+                    switch(
+                        "cursor",
+                        "Show the mouse pointer",
+                        "Only useful for games without their own",
+                        s.cursor,
+                        |s, on| s.recording.cursor = on,
+                    ),
+                ],
+            ),
+        ]
+    }
+
+    fn sound(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let s = prefs(cx).sound.clone();
+        let loud = |v: f32| (v, format!("{:.0}%", v * 100.));
+        let mics = recorder::microphones(cx);
+        let mut names = vec!["Windows' default".to_owned()];
+        names.extend(mics.iter().map(|m| m.1.clone()));
+        let now = s
+            .mic_device
+            .as_ref()
+            .and_then(|id| mics.iter().position(|m| &m.0 == id));
+        vec![
+            section(
+                "Game",
+                vec![
+                    switch("game", "Record the game", "", s.game, |s, on| {
+                        s.sound.game = on
+                    }),
+                    slide(
+                        "game loud",
+                        "Volume",
+                        "",
+                        loud(s.game_volume),
+                        0. ..=2.,
+                        0.05,
+                        |s, v| s.sound.game_volume = v,
+                    ),
+                ],
+            ),
+            section(
+                "Voice chat",
+                vec![
+                    switch(
+                        "voice",
+                        "Record voice chat",
+                        "Discord and TeamSpeak, on a track of their own",
+                        s.voice,
+                        |s, on| s.sound.voice = on,
+                    ),
+                    slide(
+                        "voice loud",
+                        "Volume",
+                        "",
+                        loud(s.voice_volume),
+                        0. ..=2.,
+                        0.05,
+                        |s, v| s.sound.voice_volume = v,
+                    ),
+                ],
+            ),
+            section(
+                "Microphone",
+                vec![
+                    switch("mic", "Record your microphone", "", s.mic, |s, on| {
+                        s.sound.mic = on
+                    }),
+                    row(
+                        "Device",
+                        "",
+                        Select::new(
+                            "device",
+                            names,
+                            Some(now.map_or(0, |n| n + 1)),
+                            move |index, _, cx| {
+                                let id = index.checked_sub(1).map(|n| mics[n].0.clone());
+                                set_prefs(cx, |s| s.sound.mic_device = id);
+                            },
+                        )
+                        .width(270.),
+                    ),
+                    slide(
+                        "mic loud",
+                        "Volume",
+                        "",
+                        loud(s.mic_volume),
+                        0. ..=2.,
+                        0.05,
+                        |s, v| s.sound.mic_volume = v,
+                    ),
+                ],
+            ),
+            section(
+                "Tracks",
+                vec![switch(
+                    "separate",
+                    "Keep sounds apart",
+                    "Lets you mute or change game, voices and microphone after recording",
+                    s.separate,
+                    |s, on| s.sound.separate = on,
+                )],
+            ),
+        ]
+    }
+
+    fn keys(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let lines =
+            KEYS.iter()
+                .enumerate()
+                .map(|(index, &(name, about, slot))| {
+                    let now = *slot(&mut prefs(cx).clone());
+                    let listening = self.listening == Some(index);
+                    let taken = now.is_some()
+                        && KEYS.iter().enumerate().any(|(other, key)| {
+                            other != index && *key.2(&mut prefs(cx).clone()) == now
+                        });
+                    let field = div()
+                        .id(("key", index))
+                        .min_w(px(150.))
+                        .h(px(36.))
+                        .px(px(12.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(6.))
+                        .rounded(theme::CONTROL_CORNER)
+                        .bg(theme::control())
+                        .border_1()
+                        .border_color(if listening {
+                            theme::accent()
+                        } else if taken {
+                            theme::red()
+                        } else {
+                            theme::line()
+                        })
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme::control_hover()))
+                        .map(|s| match now {
+                            _ if listening => s.child("Press a key…"),
+                            Some(key) => s.child(keycap(key.to_string())),
+                            None => s.text_color(theme::text_muted()).child("Not set"),
+                        })
+                        .on_click(cx.listener(move |page, _, window, cx| {
+                            page.listening = Some(index);
+                            window.focus(&page.focus, cx);
+                            cx.notify();
+                        }));
+                    let clear =
+                        Button::icon_only(("clear", index), "x-bold", "Remove").off(now.is_none());
+                    row(
+                        name,
+                        if taken {
+                            "This key is used twice"
+                        } else {
+                            about
+                        },
+                        div().flex().items_center().gap(px(6.)).child(field).child(
+                            clear.on_click(move |_, _, cx| set_prefs(cx, |s| *slot(s) = None)),
+                        ),
+                    )
+                });
+        let lines: Vec<_> = lines.collect();
+        vec![section("In games", lines)]
+    }
+
+    fn auto_clips(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let s = prefs(cx).auto_clips.clone();
+        let kills = |n: u32| {
+            (
+                n as f32,
+                if n == 1 {
+                    "Every kill".into()
+                } else {
+                    format!("{n} kills")
+                },
+            )
+        };
+        vec![
+            section(
+                "Everything",
+                vec![
+                    switch(
+                        "auto",
+                        "Clip by itself",
+                        "Kills, aces and wins are saved without pressing anything",
+                        s.on,
+                        |s, on| s.auto_clips.on = on,
+                    ),
+                    slide(
+                        "before",
+                        "Before it happens",
+                        "",
+                        (s.before as f32, format::seconds(s.before)),
+                        2. ..=30.,
+                        1.,
+                        |s, v| s.auto_clips.before = v as u32,
+                    ),
+                    slide(
+                        "after",
+                        "After it happens",
+                        "",
+                        (s.after as f32, format::seconds(s.after)),
+                        1. ..=30.,
+                        1.,
+                        |s, v| s.auto_clips.after = v as u32,
+                    ),
+                    slide(
+                        "join",
+                        "One clip if closer than",
+                        "Two kills shortly after another end up together",
+                        (s.join as f32, format::seconds(s.join)),
+                        3. ..=40.,
+                        1.,
+                        |s, v| s.auto_clips.join = v as u32,
+                    ),
+                ],
+            ),
+            section(
+                "Counter-Strike 2",
+                vec![
+                    switch(
+                        "cs2",
+                        "Clip Counter-Strike 2",
+                        "Uses Valve's official game state feed",
+                        s.cs2.on,
+                        |s, on| s.auto_clips.cs2.on = on,
+                    ),
+                    recorder::cs2_row(cx),
+                    slide(
+                        "cs2 kills",
+                        "Kills in a round",
+                        "",
+                        kills(s.cs2.kills),
+                        1. ..=5.,
+                        1.,
+                        |s, v| s.auto_clips.cs2.kills = v as u32,
+                    ),
+                    switch(
+                        "cs2 heads",
+                        "Every headshot",
+                        "",
+                        s.cs2.headshots,
+                        |s, on| s.auto_clips.cs2.headshots = on,
+                    ),
+                    switch(
+                        "cs2 knife",
+                        "Knife and Zeus kills",
+                        "",
+                        s.cs2.knife,
+                        |s, on| s.auto_clips.cs2.knife = on,
+                    ),
+                    switch(
+                        "cs2 mvp",
+                        "Rounds you are MVP in",
+                        "",
+                        s.cs2.mvp,
+                        |s, on| s.auto_clips.cs2.mvp = on,
+                    ),
+                    switch("cs2 deaths", "Your deaths", "", s.cs2.deaths, |s, on| {
+                        s.auto_clips.cs2.deaths = on
+                    }),
+                    switch(
+                        "cs2 dm",
+                        "Also in deathmatch",
+                        "",
+                        s.cs2.deathmatch,
+                        |s, on| s.auto_clips.cs2.deathmatch = on,
+                    ),
+                ],
+            ),
+            section(
+                "Rainbow Six Siege",
+                vec![
+                    switch(
+                        "siege",
+                        "Clip Rainbow Six Siege",
+                        "Read from the match replays after each match. Turn replays on in the game",
+                        s.siege.on,
+                        |s, on| s.auto_clips.siege.on = on,
+                    ),
+                    slide(
+                        "siege kills",
+                        "Kills in a round",
+                        "",
+                        kills(s.siege.kills),
+                        1. ..=5.,
+                        1.,
+                        |s, v| s.auto_clips.siege.kills = v as u32,
+                    ),
+                    switch(
+                        "siege heads",
+                        "Every headshot",
+                        "",
+                        s.siege.headshots,
+                        |s, on| s.auto_clips.siege.headshots = on,
+                    ),
+                ],
+            ),
+            section(
+                "Fortnite",
+                vec![
+                    switch(
+                        "fort",
+                        "Clip Fortnite",
+                        "Read from the replays after each match. Turn replays on in the game",
+                        s.fortnite.on,
+                        |s, on| s.auto_clips.fortnite.on = on,
+                    ),
+                    slide(
+                        "fort kills",
+                        "Eliminations close together",
+                        "",
+                        kills(s.fortnite.kills),
+                        1. ..=5.,
+                        1.,
+                        |s, v| s.auto_clips.fortnite.kills = v as u32,
+                    ),
+                    switch("fort knocks", "Knocks", "", s.fortnite.knocks, |s, on| {
+                        s.auto_clips.fortnite.knocks = on
+                    }),
+                    switch("fort wins", "Victories", "", s.fortnite.wins, |s, on| {
+                        s.auto_clips.fortnite.wins = on
+                    }),
+                ],
+            ),
+            section(
+                "Other games",
+                vec![switch(
+                    "loud",
+                    "Loud moments",
+                    "Big fights and shouting, found by their sound",
+                    s.loud_moments,
+                    |s, on| s.auto_clips.loud_moments = on,
+                )],
+            ),
+        ]
+    }
+
+    fn overlay(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let s = prefs(cx).overlay.clone();
+        let corners = vec![
+            (Corner::TopLeft, "Top left"),
+            (Corner::TopRight, "Top right"),
+            (Corner::BottomLeft, "Bottom left"),
+            (Corner::BottomRight, "Bottom right"),
+        ];
+        let sounds = vec![
+            (ClipSound::None, "None"),
+            (ClipSound::Tick, "Tick"),
+            (ClipSound::Chime, "Chime"),
+            (ClipSound::Shutter, "Shutter"),
+        ];
+        vec![
+            section(
+                "Notes over the game",
+                vec![
+                    switch(
+                        "notes",
+                        "Show when a clip is saved",
+                        "A small note for two seconds. It is not in the recording",
+                        s.notes,
+                        |s, on| s.overlay.notes = on,
+                    ),
+                    choose("corner", "Where", "", corners, s.corner, |s, v| {
+                        s.overlay.corner = v
+                    }),
+                    switch(
+                        "quiet",
+                        "Wait until the round is over",
+                        "For automatic clips, so nothing appears in a fight",
+                        s.quiet_in_rounds,
+                        |s, on| s.overlay.quiet_in_rounds = on,
+                    ),
+                ],
+            ),
+            section(
+                "Sound",
+                vec![
+                    choose(
+                        "sound",
+                        "When a clip is saved",
+                        "",
+                        sounds,
+                        s.sound,
+                        |s, v| s.overlay.sound = v,
+                    ),
+                    slide(
+                        "sound loud",
+                        "Volume",
+                        "",
+                        (s.sound_volume, format!("{:.0}%", s.sound_volume * 100.)),
+                        0. ..=1.,
+                        0.05,
+                        |s, v| s.overlay.sound_volume = v,
+                    ),
+                ],
+            ),
+        ]
+    }
+
+    fn storage(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let s = prefs(cx).storage.clone();
+        let entity = store(cx);
+        let (folder, bytes, count) = {
+            let store = entity.read(cx);
+            (
+                store.folder().map(|f| f.to_owned()),
+                store.bytes(),
+                store.clips().count(),
+            )
+        };
+        let shown = folder.clone().unwrap_or_default().display().to_string();
+        let limit = if s.limit == 0 {
+            "No limit".into()
+        } else {
+            format!("{} GB", s.limit)
+        };
+        let buffer = s
+            .buffer
+            .as_ref()
+            .map_or("Picked automatically".into(), |b| b.display().to_string());
+        let part = if s.limit > 0 {
+            bytes as f32 / (u64::from(s.limit) << 30) as f32
+        } else {
+            0.
+        };
+        vec![
+            div()
+                .mt(px(26.))
+                .p(px(20.))
+                .rounded(theme::PANEL_CORNER)
+                .bg(theme::panel())
+                .child(
+                    div()
+                        .mb(px(12.))
+                        .flex()
+                        .child(heading(format::bytes(bytes)).text_size(px(22.)))
+                        .child(div().flex_1())
+                        .child(
+                            div()
+                                .text_color(theme::text_muted())
+                                .child(format::count(count, "clip")),
+                        ),
+                )
+                .child(crate::controls::progress_bar(part).h(px(8.))),
+            section(
+                "Clips",
+                vec![
+                    row(
+                        "Folder",
+                        "",
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .max_w(px(330.))
+                                    .truncate()
+                                    .text_color(theme::text_muted())
+                                    .child(shown),
+                            )
+                            .child(
+                                Button::new("open", "Open")
+                                    .icon("folder-open-bold")
+                                    .on_click(move |_, _, cx| {
+                                        if let Some(folder) = &folder {
+                                            cx.open_with_system(folder);
+                                        }
+                                    }),
+                            )
+                            .child(Button::new("change", "Change").on_click(|_, _, cx| {
+                                pick_folder(cx, |s, f| s.storage.folder = Some(f))
+                            })),
+                    ),
+                    slide(
+                        "limit",
+                        "Most space clips may take",
+                        "When it is full, the oldest clips that are not favorites go to the trash",
+                        (s.limit as f32, limit),
+                        0. ..=1000.,
+                        10.,
+                        |s, v| s.storage.limit = v as u32,
+                    ),
+                    slide(
+                        "trash",
+                        "Keep the trash for",
+                        "",
+                        (s.trash_days as f32, format!("{} days", s.trash_days)),
+                        1. ..=90.,
+                        1.,
+                        |s, v| s.storage.trash_days = v as u32,
+                    ),
+                ],
+            ),
+            section(
+                "While playing",
+                vec![row(
+                    "Folder for the last minutes",
+                    "Best on a drive your games are not on",
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .max_w(px(330.))
+                                .truncate()
+                                .text_color(theme::text_muted())
+                                .child(buffer),
+                        )
+                        .child(Button::new("buffer", "Change").on_click(|_, _, cx| {
+                            pick_folder(cx, |s, f| s.storage.buffer = Some(f))
+                        })),
+                )],
+            ),
+        ]
+    }
+
+    fn editor(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let s = prefs(cx).editor.clone();
+        vec![
+            section(
+                "New exports",
+                vec![
+                    choose(
+                        "height",
+                        "Resolution",
+                        "",
+                        vec![
+                            (720, "720p"),
+                            (1080, "1080p"),
+                            (1440, "1440p"),
+                            (2160, "4K"),
+                        ],
+                        s.export_height,
+                        |s, v| s.editor.export_height = v,
+                    ),
+                    choose(
+                        "efps",
+                        "Pictures per second",
+                        "",
+                        vec![(30, "30"), (60, "60"), (120, "120")],
+                        s.export_fps,
+                        |s, v| s.editor.export_fps = v,
+                    ),
+                    slide(
+                        "ebit",
+                        "Quality",
+                        "",
+                        (
+                            s.export_bitrate as f32,
+                            format!("{} Mbit/s", s.export_bitrate),
+                        ),
+                        4. ..=80.,
+                        2.,
+                        |s, v| s.editor.export_bitrate = v as u32,
+                    ),
+                    choose(
+                        "discord",
+                        "Size for Discord",
+                        "Free accounts can send 10 MB, with Nitro 500 MB",
+                        vec![
+                            (10, "10 MB"),
+                            (25, "25 MB"),
+                            (50, "50 MB"),
+                            (100, "100 MB"),
+                            (500, "500 MB"),
+                        ],
+                        s.discord_size,
+                        |s, v| s.editor.discord_size = v,
+                    ),
+                ],
+            ),
+            section(
+                "While editing",
+                vec![
+                    switch(
+                        "snap",
+                        "Snap to edges",
+                        "Blocks stick to the playhead, to beats and to each other",
+                        s.snapping,
+                        |s, on| s.editor.snapping = on,
+                    ),
+                    choose(
+                        "scale",
+                        "Preview quality",
+                        "Lower is smoother on slow PCs. Exports are not affected",
+                        vec![(100, "Full"), (75, "High"), (50, "Half")],
+                        (s.preview_scale * 100.) as i32,
+                        |s, v| s.editor.preview_scale = v as f32 / 100.,
+                    ),
+                ],
+            ),
+        ]
+    }
+
+    fn appearance(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let s = prefs(cx).window.clone();
+        let colors = theme::ACCENTS.iter().map(|&(hex, name)| {
+            let on = s.accent == hex;
+            div()
+                .id(name)
+                .size(px(30.))
+                .rounded_full()
+                .bg(rgb(hex))
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(on, |s| s.shadow(theme::ring()))
+                .hover(|s| s.opacity(0.85))
+                .tooltip(overlay::tip(name))
+                .on_click(move |_, _, cx| set_prefs(cx, |s| s.window.accent = hex))
+        });
+        let colors = div()
+            .flex()
+            .gap(px(10.))
+            .children(colors.collect::<Vec<_>>());
+        vec![
+            section(
+                "Look",
+                vec![
+                    row(
+                        "Color",
+                        "For main buttons and whatever is switched on",
+                        colors,
+                    ),
+                    switch("moving", "Animations", "", s.animations, |s, on| {
+                        s.window.animations = on;
+                        theme::set_still(!on);
+                    }),
+                    switch(
+                        "hover",
+                        "Play clips under the mouse",
+                        "Without sound, in the library",
+                        s.hover_play,
+                        |s, on| s.window.hover_play = on,
+                    ),
+                ],
+            ),
+            section(
+                "Window",
+                vec![
+                    switch(
+                        "startup",
+                        "Start with Windows",
+                        "Only the recorder. This window stays closed",
+                        s.start_with_windows,
+                        |s, on| {
+                            s.window.start_with_windows = on;
+                            recorder::start_with_windows(on);
+                        },
+                    ),
+                    switch(
+                        "games",
+                        "Close when a game starts",
+                        "So the window costs nothing while you play",
+                        s.close_for_games,
+                        |s, on| s.window.close_for_games = on,
+                    ),
+                ],
+            ),
+        ]
+    }
+
+    fn performance(&self, cx: &mut Context<Self>) -> Vec<Div> {
+        let status = recorder::status(cx);
+        let tile = |picture: &'static str, value: String, name: &'static str| {
+            div()
+                .flex_1()
+                .p(px(18.))
+                .rounded(theme::PANEL_CORNER)
+                .bg(theme::panel())
+                .child(icon(picture, 20., theme::accent()))
+                .child(div().mt(px(10.)).child(heading(value).text_size(px(20.))))
+                .child(div().text_color(theme::text_muted()).child(name))
+        };
+        let tiles = status
+            .numbers()
+            .into_iter()
+            .map(|(picture, value, name)| tile(picture, value, name));
+        vec![
+            div()
+                .mt(px(26.))
+                .child(heading("The recorder right now").mb(px(10.)))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(12.))
+                        .children(tiles.collect::<Vec<_>>()),
+                ),
+            section(
+                "How it stays light",
+                vec![
+                    row(
+                        "Pictures stay on the graphics card",
+                        "They go from the game straight to the video chip",
+                        icon("check-circle-fill", 20., theme::green()),
+                    ),
+                    row(
+                        "Nothing is put into your games",
+                        "The recorder only looks from the outside, which anti-cheat software accepts",
+                        icon("check-circle-fill", 20., theme::green()),
+                    ),
+                    row(
+                        "Heavy work waits",
+                        "Clips are cut, mixed and searched after the match",
+                        icon("check-circle-fill", 20., theme::green()),
+                    ),
+                ],
+            ),
+        ]
+    }
+
+    fn about(&self) -> Vec<Div> {
+        let link = |id: &'static str, url: &'static str| {
+            Button::new(id, "Open")
+                .after("arrow-square-out-bold")
+                .on_click(move |_, _, cx| cx.open_url(url))
+        };
+        vec![
+            section(
+                "This program",
+                vec![
+                    row(
+                        "Version",
+                        "",
+                        div()
+                            .text_color(theme::text_muted())
+                            .child(env!("CARGO_PKG_VERSION")),
+                    ),
+                    row(
+                        "License",
+                        "Free software under the GNU General Public License 3.0",
+                        link("gpl", "https://www.gnu.org/licenses/gpl-3.0.html"),
+                    ),
+                    row(
+                        "Privacy",
+                        "No accounts, no telemetry. Clips never leave this PC unless you share them",
+                        icon("shield-check-fill", 22., theme::green()),
+                    ),
+                ],
+            ),
+            section(
+                "Made with",
+                vec![
+                    row(
+                        "Phosphor Icons",
+                        "MIT License",
+                        link("phosphor", "https://phosphoricons.com"),
+                    ),
+                    row(
+                        "GPUI",
+                        "Apache License 2.0",
+                        link("gpui", "https://www.gpui.rs"),
+                    ),
+                    row(
+                        "SQLite",
+                        "Public domain",
+                        link("sqlite", "https://sqlite.org"),
+                    ),
+                ],
+            ),
+        ]
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.listening else {
+            return;
+        };
+        cx.stop_propagation();
+        if event.keystroke.key == "escape" {
+            self.listening = None;
+        } else if let Some(hotkey) = hotkey_of(&event.keystroke) {
+            self.listening = None;
+            set_prefs(cx, |s| *KEYS[index].2(s) = Some(hotkey));
+        }
+        cx.notify();
+    }
+}
+
+fn pick_folder(cx: &mut App, change: impl FnOnce(&mut Settings, std::path::PathBuf) + 'static) {
+    let picked = cx.prompt_for_paths(PathPromptOptions {
+        files: false,
+        directories: true,
+        multiple: false,
+        prompt: Some("Choose".into()),
+    });
+    cx.spawn(async move |cx| {
+        if let Ok(Ok(Some(mut folders))) = picked.await
+            && let Some(folder) = folders.pop()
+        {
+            cx.update(|cx| {
+                set_prefs(cx, |s| change(s, folder));
+                overlay::note("info-fill", "Used from the next start on", cx);
+            });
+        }
+    })
+    .detach();
+}
+
+impl Render for SettingsPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let list = PAGES.iter().map(|&(name, picture)| {
+            let on = self.page == name;
+            let color = if on {
+                theme::text()
+            } else {
+                theme::text_muted()
+            };
+            let picture = if on {
+                format!("{picture}-fill")
+            } else {
+                picture.to_owned()
+            };
+            div()
+                .id(name)
+                .role(Role::Tab)
+                .aria_selected(on)
+                .tab_index(0)
+                .h(px(40.))
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .rounded(px(10.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(color)
+                .cursor_pointer()
+                .when(on, |s| s.bg(theme::control()))
+                .hover(|s| s.bg(theme::control()).text_color(theme::text()))
+                .focus_visible(|s| s.shadow(theme::ring()))
+                .child(icon(picture, 19., color))
+                .child(name)
+                .on_click(cx.listener(move |page, _, _, cx| page.show(name, cx)))
+        });
+        let list: Vec<_> = list.collect();
+        let sections = match self.page {
+            "Sound" => self.sound(cx),
+            "Keys" => self.keys(cx),
+            "Auto clips" => self.auto_clips(cx),
+            "Overlay" => self.overlay(cx),
+            "Storage" => self.storage(cx),
+            "Editor" => self.editor(cx),
+            "Appearance" => self.appearance(cx),
+            "Performance" => self.performance(cx),
+            "About" => self.about(),
+            _ => self.recording(cx),
+        };
+        let place = PAGES
+            .iter()
+            .position(|page| page.0 == self.page)
+            .unwrap_or(0);
+        let content = div()
+            .max_w(px(820.))
+            .mx_auto()
+            .px(px(theme::GUTTER))
+            .pt(px(18.))
+            .pb(px(60.))
+            .child(title(self.page))
+            .children(sections);
+        div()
+            .id("settings")
+            .size_full()
+            .flex()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .child(
+                div()
+                    .w(px(212.))
+                    .flex_none()
+                    .h_full()
+                    .p(px(14.))
+                    .pt(px(18.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .border_r_1()
+                    .border_color(theme::line())
+                    .children(list),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .h_full()
+                    .child(Scroller::new("settings", content).key(place as u64)),
+            )
+    }
+}
+
+/// Two ways to look at the same setting: used by the editor's export window as well.
+pub fn heights(now: u32, change: impl Fn(u32, &mut App) + 'static) -> Segments {
+    const HEIGHTS: [u32; 4] = [720, 1080, 1440, 2160];
+    let names = HEIGHTS.map(|h| {
+        (
+            if h == 2160 {
+                "4K".to_owned()
+            } else {
+                format!("{h}p")
+            },
+            None,
+        )
+    });
+    let current = HEIGHTS.iter().position(|&h| h == now).unwrap_or(1);
+    Segments::new("height", names, current, move |index, _, cx| {
+        change(HEIGHTS[index], cx)
+    })
+    .wide()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hotkey_of;
+    use gpui::Keystroke;
+
+    #[test]
+    fn understands_pressed_keys() {
+        for (pressed, name) in [
+            ("f9", "F9"),
+            ("ctrl-shift-s", "Ctrl+Shift+S"),
+            ("alt-pageup", "Alt+Page Up"),
+            ("home", "Home"),
+        ] {
+            let hotkey = hotkey_of(&Keystroke::parse(pressed).unwrap());
+            assert_eq!(hotkey.map(|h| h.to_string()).as_deref(), Some(name));
+        }
+        assert!(hotkey_of(&Keystroke::parse("shift-shift").unwrap()).is_none());
+    }
+}

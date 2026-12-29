@@ -7,7 +7,7 @@ mod sound;
 use encode::nvenc::{Nvenc, PICTURES};
 use encode::{Packet, Settings};
 use gpu::{Converter, Gpu, Method};
-use library::{Game, Library, Marker, NewClip, NewMatch, Outcome, Track, TrackKind};
+use library::{Game, Kind, Library, Marker, NewClip, NewMatch, Outcome, Track, TrackKind};
 use scene::{Place, Scene, Story};
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -266,6 +266,7 @@ fn make_library(folder: &Path) -> Result<()> {
         name: name.into(),
         stream,
         muted: false,
+        volume: 1.,
     };
     let tracks = [
         track(0, TrackKind::Mix, "Everything"),
@@ -282,6 +283,7 @@ fn make_library(folder: &Path) -> Result<()> {
                 outcome: Some(session.outcome),
                 score: session.score,
                 started: now - session.minutes_ago * 60,
+                session: None,
             })?;
             current = (session.minutes_ago, play);
         }
@@ -309,6 +311,14 @@ fn make_library(folder: &Path) -> Result<()> {
                 size: SIZE,
                 markers: &markers,
                 tracks: &tracks,
+                kind: if sample.events.is_empty() {
+                    Kind::Saved
+                } else {
+                    Kind::Auto
+                },
+                created: now - session.minutes_ago * 60 + i64::from(number) * 40,
+                fps: FPS,
+                bytes: std::fs::metadata(&file)?.len(),
             },
         )?;
         println!("{name}  {} on {}", sample.title, session.map);

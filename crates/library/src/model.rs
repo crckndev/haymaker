@@ -69,6 +69,65 @@ pub struct Match {
     pub clips: Vec<Clip>,
 }
 
+/// Where a clip came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// Saved with the clip key.
+    #[default]
+    Saved,
+    /// Found by the program.
+    Auto,
+    /// Started and stopped by hand.
+    Recording,
+    /// A whole match.
+    Whole,
+    Screenshot,
+    Imported,
+    /// Made with the editor.
+    Edited,
+}
+
+impl Kind {
+    pub const ALL: [Self; 7] = [
+        Self::Saved,
+        Self::Auto,
+        Self::Recording,
+        Self::Whole,
+        Self::Screenshot,
+        Self::Imported,
+        Self::Edited,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Saved => "Saved clip",
+            Self::Auto => "Auto clip",
+            Self::Recording => "Recording",
+            Self::Whole => "Whole match",
+            Self::Screenshot => "Screenshot",
+            Self::Imported => "Imported",
+            Self::Edited => "Edit",
+        }
+    }
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Saved => "saved",
+            Self::Auto => "auto",
+            Self::Recording => "recording",
+            Self::Whole => "whole",
+            Self::Screenshot => "screenshot",
+            Self::Imported => "imported",
+            Self::Edited => "edited",
+        }
+    }
+
+    pub(crate) fn from_key(key: &str) -> Self {
+        let mut all = Self::ALL.into_iter();
+        all.find(|kind| kind.key() == key).unwrap_or_default()
+    }
+}
+
 impl Match {
     /// The line above the clips: the map if there is one, else the game.
     pub fn heading(&self) -> &str {
@@ -104,9 +163,41 @@ pub struct Clip {
     pub trim: Option<(u32, u32)>,
     pub markers: Vec<Marker>,
     pub tracks: Vec<Track>,
+    pub kind: Kind,
+    /// Seconds since 1970, in UTC.
+    pub created: i64,
+    pub fps: u32,
+    /// Size of the file.
+    pub bytes: u64,
+    /// How often it has been watched.
+    pub views: u32,
+    pub tags: Vec<String>,
 }
 
 impl Clip {
+    /// How many kills happened in it, and how many of them were headshots.
+    pub fn kills(&self) -> (usize, usize) {
+        let headshots = self.markers.iter().filter(|m| m.is_headshot()).count();
+        let kills = self.markers.iter().filter(|m| m.is_kill()).count();
+        (kills, headshots)
+    }
+
+    /// A rough guess at how good a clip is, to rank them.
+    pub fn score(&self) -> u32 {
+        let (kills, headshots) = self.kills();
+        let title = self.title.to_lowercase();
+        let special = [
+            ("ace", 30),
+            ("clutch", 25),
+            ("final", 25),
+            ("knife", 20),
+            ("zeus", 18),
+        ];
+        let special = special.iter().filter(|(word, _)| title.contains(word));
+        let bonus: u32 = special.map(|(_, points)| points).sum();
+        let own = 12 * u32::from(self.favorite) + 2 * self.views.min(5);
+        kills as u32 * 10 + headshots as u32 * 4 + bonus + own
+    }
     pub fn kept(&self) -> (u32, u32) {
         self.trim.unwrap_or((0, self.length_ms))
     }
@@ -123,6 +214,17 @@ impl Clip {
 pub struct Marker {
     pub at_ms: u32,
     pub label: String,
+}
+
+impl Marker {
+    pub fn is_headshot(&self) -> bool {
+        self.label.eq_ignore_ascii_case("headshot")
+    }
+
+    pub fn is_kill(&self) -> bool {
+        let label = self.label.to_lowercase();
+        label.contains("kill") || label.contains("elimination") || label.contains("headshot")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,4 +244,37 @@ pub struct Track {
     /// Position among the file's audio streams.
     pub stream: u32,
     pub muted: bool,
+    /// 1 is unchanged, 2 is twice as loud.
+    pub volume: f32,
+}
+
+/// Clips the user put together. The first one is the cover.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Album {
+    pub id: i64,
+    pub name: String,
+    pub created: i64,
+    pub clips: Vec<i64>,
+}
+
+/// A saved edit. Its content is loaded only when it is opened.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Edit {
+    pub id: i64,
+    pub name: String,
+    pub created: i64,
+    pub changed: i64,
+    pub length_ms: u32,
+    pub size: (u32, u32),
+}
+
+/// A video file that was made from a clip or an edit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Export {
+    pub id: i64,
+    pub name: String,
+    pub file: PathBuf,
+    pub created: i64,
+    pub length_ms: u32,
+    pub bytes: u64,
 }

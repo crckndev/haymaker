@@ -42,16 +42,21 @@ struct Clock {
     media: i64,
     known: Instant,
     running: bool,
+    rate: f64,
 }
 
 impl Clock {
     fn now(&self) -> i64 {
         let passed = if self.running {
-            self.known.elapsed().as_nanos() as i64 / 100
+            (self.known.elapsed().as_nanos() as f64 / 100. * self.rate) as i64
         } else {
             0
         };
         self.media + passed
+    }
+
+    fn audible(&self) -> bool {
+        self.running && self.rate == 1.
     }
 
     fn set(&mut self, media: i64, running: bool) {
@@ -59,6 +64,7 @@ impl Clock {
             media,
             known: Instant::now(),
             running,
+            rate: self.rate,
         };
     }
 }
@@ -70,6 +76,10 @@ struct Shared {
     from: AtomicI64,
     to: AtomicI64,
     muted: Vec<AtomicBool>,
+    /// Loudness of each track, and of everything together, as the bits of an `f32`.
+    volumes: Vec<AtomicU32>,
+    master: AtomicU32,
+    repeat: AtomicBool,
     /// Counts jumps, so the sound thread knows when to start over.
     jumps: AtomicU32,
     quit: AtomicBool,
@@ -83,6 +93,10 @@ impl Shared {
     fn running(&self) -> bool {
         self.clock.lock().unwrap().running
     }
+
+    fn audible(&self) -> bool {
+        self.clock.lock().unwrap().audible()
+    }
 }
 
 enum Command {
@@ -93,6 +107,8 @@ enum Command {
     /// Show a time without moving there, for trimming.
     Peek(i64),
     Resize(u32, u32),
+    /// Something changed that affects how long to wait.
+    Wake,
 }
 
 pub struct Player {
@@ -112,6 +128,7 @@ impl Player {
             media: options.range.0,
             known: Instant::now(),
             running: false,
+            rate: 1.,
         };
         let shared = Arc::new(Shared {
             clock: Mutex::new(start),
@@ -123,6 +140,13 @@ impl Player {
                 .iter()
                 .map(|t| AtomicBool::new(t.1))
                 .collect(),
+            volumes: options
+                .tracks
+                .iter()
+                .map(|_| AtomicU32::new(1f32.to_bits()))
+                .collect(),
+            master: AtomicU32::new(1f32.to_bits()),
+            repeat: AtomicBool::new(false),
             jumps: AtomicU32::new(0),
             quit: AtomicBool::new(false),
         });
@@ -204,6 +228,37 @@ impl Player {
         if let Some(slot) = self.shared.muted.get(track) {
             slot.store(muted, Ordering::Relaxed);
         }
+    }
+
+    /// How loud a track is. 1 is unchanged.
+    pub fn set_volume(&self, track: usize, volume: f32) {
+        if let Some(slot) = self.shared.volumes.get(track) {
+            slot.store(volume.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// How loud everything is together.
+    pub fn set_master(&self, volume: f32) {
+        self.shared
+            .master
+            .store(volume.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Plays slower or faster. There is only sound at normal speed.
+    pub fn set_rate(&self, rate: f32) {
+        let mut clock = self.shared.clock.lock().unwrap();
+        let (now, running) = (clock.now(), clock.running);
+        clock.rate = f64::from(rate.clamp(0.1, 4.));
+        clock.set(now, running);
+        self.shared.jumps.fetch_add(1, Ordering::Release);
+        self.shared.started.notify_all();
+        drop(clock);
+        self.send(Command::Wake);
+    }
+
+    /// Starts over at the end instead of stopping.
+    pub fn set_repeat(&self, repeat: bool) {
+        self.shared.repeat.store(repeat, Ordering::Relaxed);
     }
 
     pub fn position(&self) -> i64 {
@@ -340,6 +395,7 @@ fn play_pictures(
                 }
                 Command::Seek(time) => target = Some((time, true)),
                 Command::Peek(time) => target = Some((time, false)),
+                Command::Wake => {}
                 Command::Resize(width, height) => {
                     pictures.chain = PictureChain::new(gpu, source, (width, height))?;
                     resized = true;
@@ -369,6 +425,14 @@ fn play_pictures(
             away = false;
         }
         let end = shared.to.load(Ordering::Relaxed);
+        if now >= end && shared.repeat.load(Ordering::Relaxed) {
+            let from = shared.from.load(Ordering::Relaxed);
+            pictures.jump(from)?;
+            shared.clock.lock().unwrap().set(from, true);
+            shared.jumps.fetch_add(1, Ordering::Release);
+            wait = Duration::ZERO;
+            continue;
+        }
         if now >= end {
             shared.clock.lock().unwrap().set(end, false);
             // One more call, so the window learns that playback has stopped.
@@ -376,7 +440,9 @@ fn play_pictures(
             continue;
         }
         let due = pictures.advance(now)?.unwrap_or(end).min(end);
-        wait = Duration::from_nanos((due - pictures.half - shared.now()).max(5_000) as u64 * 100);
+        let rate = shared.clock.lock().unwrap().rate;
+        let left = (due - pictures.half - shared.now()) as f64 / rate;
+        wait = Duration::from_nanos(left.max(5_000.) as u64 * 100);
     }
 }
 
@@ -466,7 +532,7 @@ fn play_sound(shared: &Shared, file: &std::path::Path, tracks: &[u32]) -> Result
 
         let (mut jumps, mut started, mut start) = (0, false, 0);
         while !shared.quit.load(Ordering::Relaxed) {
-            if !shared.running() {
+            if !shared.audible() {
                 if started {
                     client.Stop()?;
                     client.Reset()?;
@@ -477,7 +543,7 @@ fn play_sound(shared: &Shared, file: &std::path::Path, tracks: &[u32]) -> Result
                 drop(
                     shared
                         .started
-                        .wait_while(clock, |clock| !clock.running && !quit()),
+                        .wait_while(clock, |clock| !clock.audible() && !quit()),
                 );
                 continue;
             }
@@ -507,7 +573,7 @@ fn play_sound(shared: &Shared, file: &std::path::Path, tracks: &[u32]) -> Result
             let heard =
                 start + (u128::from(played) * 10_000_000 / u128::from(frequency.max(1))) as i64;
             let mut clock = shared.clock.lock().unwrap();
-            if clock.running && jump == shared.jumps.load(Ordering::Acquire) && played > 0 {
+            if clock.audible() && jump == shared.jumps.load(Ordering::Acquire) && played > 0 {
                 let drift = heard - clock.now();
                 // Small steps are not visible. A big one means the device stalled.
                 let correction = if drift.abs() > 80 * MS {
@@ -540,11 +606,12 @@ fn mix(
         let output =
             std::slice::from_raw_parts_mut(render.GetBuffer(frames)?.cast::<f32>(), wanted);
         output.fill(0.0);
+        let master = f32::from_bits(shared.master.load(Ordering::Relaxed));
         for (index, source) in sources.iter_mut().enumerate() {
             let target = if shared.muted[index].load(Ordering::Relaxed) {
                 0.0
             } else {
-                1.0
+                master * f32::from_bits(shared.volumes[index].load(Ordering::Relaxed))
             };
             for frame in output.as_chunks_mut::<2>().0 {
                 source.volume += (target - source.volume).clamp(-FADE, FADE);
