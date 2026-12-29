@@ -81,7 +81,7 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
 
 impl Watch {
     fn start(process: u32) -> Result<Self, String> {
-        let name = w!("RecorderCost");
+        let name = w!("HaymakerCost");
         let failed = |what: &str, code: u32| match code {
             5 => "Windows only tells administrators about this".to_owned(),
             code => format!("{what} does not work, error {code}"),
@@ -145,7 +145,7 @@ impl Watch {
             if enabled != ERROR_SUCCESS {
                 return Err(failed("Listening to the game", enabled.0));
             }
-            let mut text: Vec<u16> = "RecorderCost".encode_utf16().chain([0]).collect();
+            let mut text: Vec<u16> = "HaymakerCost".encode_utf16().chain([0]).collect();
             let mut log = EVENT_TRACE_LOGFILEW {
                 LoggerName: PWSTR(text.as_mut_ptr()),
                 Context: Arc::as_ptr(&times).cast_mut().cast(),

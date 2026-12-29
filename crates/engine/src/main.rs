@@ -26,7 +26,7 @@ use windows::Win32::UI::HiDpi::{
 };
 
 /// The name of the pipe that the window connects to.
-pub const PIPE: &str = "recorder";
+pub const PIPE: &str = "haymaker";
 
 pub struct Arguments {
     settings: PathBuf,

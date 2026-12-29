@@ -4,9 +4,9 @@ There are two programs. A problem in one of them does not affect the other, and 
 small one runs while you play.
 
 ```
-engine.exe  always on, no window          app.exe  only while it is open
+engine.exe  always on, no window          haymaker.exe  only while it is open
   finds games                               library, player, editor, settings
-  picture: capture > NV12 > encoder         app.exe --panel: the panel over a game
+  picture: capture > NV12 > encoder         --panel: the panel over a game
   sound: game, voice chat, microphone
   the last minutes, in short files     <--- named pipe --->
   keys, notes, tray icon
@@ -55,7 +55,7 @@ there are no automatic clips from it, and everything else keeps working.
 
 | What | Where |
 |---|---|
-| Settings | `%LOCALAPPDATA%\Recorder\settings.json` |
+| Settings | `%LOCALAPPDATA%\Haymaker\settings.json` |
 | Clips | The folder from the settings, one folder per game |
 | List of clips | `library.db` in the same folder. It can be put together again from the files next to the videos |
 | The last minutes | `buffer` in the same folder, or another drive from the settings |

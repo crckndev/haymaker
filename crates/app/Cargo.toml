@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "haymaker"
+path = "src/main.rs"
+
 [features]
 # Places the window where it disturbs nobody and steers it from standard input. Never part of a
 # release.

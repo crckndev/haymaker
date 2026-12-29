@@ -17,7 +17,7 @@ use windows::Win32::System::Registry::{
 use windows::core::{HSTRING, w};
 
 /// The name that the recorder listens to.
-pub const PIPE: &str = "recorder";
+pub const PIPE: &str = "haymaker";
 
 #[derive(Default)]
 pub struct Recorder {

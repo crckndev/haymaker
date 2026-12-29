@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn every_entry_starts_on_a_whole_number() {
-        let all = resources("Recorder", "1.2.3");
+        let all = resources("Haymaker", "1.2.3");
         let number = |at: usize| u32::from_le_bytes(all[at..at + 4].try_into().unwrap()) as usize;
         let (mut at, mut count) = (0, 0);
         while at < all.len() {

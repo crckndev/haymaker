@@ -15,7 +15,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// Name of the file in the game's folder for settings.
-pub const FILE: &str = "gamestate_integration_recorder.cfg";
+pub const FILE: &str = "gamestate_integration_haymaker.cfg";
 /// Tried first when a port is chosen.
 const PORT: u16 = 38_573;
 /// Longest message that is read. Real ones have about two thousand bytes.

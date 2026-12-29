@@ -260,7 +260,7 @@ pub fn run(arguments: Arguments) -> gpu::Result<()> {
     unsafe {
         let class = WNDCLASSW {
             lpfnWndProc: Some(on_message),
-            lpszClassName: w!("RecorderDesk"),
+            lpszClassName: w!("HaymakerDesk"),
             ..Default::default()
         };
         RegisterClassW(&class);
@@ -268,8 +268,8 @@ pub fn run(arguments: Arguments) -> gpu::Result<()> {
         // has started anew.
         let window = CreateWindowExW(
             WS_EX_TOOLWINDOW,
-            w!("RecorderDesk"),
-            w!("Recorder"),
+            w!("HaymakerDesk"),
+            w!("Haymaker"),
             WS_POPUP,
             0,
             0,
@@ -1506,7 +1506,7 @@ impl Desk {
     fn open_window(&self, arguments: &[&str]) -> Option<Child> {
         let own = std::env::current_exe().unwrap_or_default();
         let given = &self.arguments;
-        let mut command = Command::new(own.with_file_name("app.exe"));
+        let mut command = Command::new(own.with_file_name("haymaker.exe"));
         command.args(arguments).stdin(Stdio::null());
         // Whatever this program was told about its places holds for the window as well.
         if given.settings != Settings::default_path() {
@@ -1572,7 +1572,7 @@ fn place_marks(clip: &Waiting) -> Vec<MarkInfo> {
 /// Has a child process make the file, so that its memory is gone right after.
 fn pack(order: &Order, background: bool) -> Result<ClipInfo, String> {
     let file = std::env::temp_dir().join(format!(
-        "recorder-{}-{}.json",
+        "haymaker-{}-{}.json",
         std::process::id(),
         clock_now()
     ));

@@ -65,7 +65,7 @@ pub fn run(args: &mut Args) -> Result<()> {
     }
     let main_screen = args.flag("--main-screen");
     let mut seed = clock_now() as u64 | 1;
-    let folder = std::env::temp_dir().join("recorder-bench");
+    let folder = std::env::temp_dir().join("haymaker-bench");
     std::fs::create_dir_all(&folder)?;
     let log = folder.join("game.log");
 

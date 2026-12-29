@@ -1134,6 +1134,16 @@ impl SettingsPage {
                             .child(env!("CARGO_PKG_VERSION")),
                     ),
                     row(
+                        "Project page",
+                        "The source code, and what is new",
+                        link("project", "https://github.com/crckndev/haymaker"),
+                    ),
+                    row(
+                        "Report a problem",
+                        "Or suggest something",
+                        link("problem", "https://github.com/crckndev/haymaker/issues"),
+                    ),
+                    row(
                         "License",
                         "Free software under the GNU General Public License 3.0",
                         link("gpl", "https://www.gnu.org/licenses/gpl-3.0.html"),

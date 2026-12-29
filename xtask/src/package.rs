@@ -4,7 +4,7 @@ use crate::audit;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
-const PROGRAMS: [&str; 2] = ["app.exe", "engine.exe"];
+const PROGRAMS: [&str; 2] = ["haymaker.exe", "engine.exe"];
 const TEXTS: [&str; 3] = ["LICENSE", "NOTICES.md", "README.md"];
 
 pub fn run() -> ExitCode {
@@ -37,7 +37,7 @@ fn make() -> Result<(), String> {
     }
     let target = Path::new("target");
     let place = target.join("package");
-    let folder = place.join("Recorder");
+    let folder = place.join("Haymaker");
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).map_err(text)?;
     for program in PROGRAMS {
@@ -53,12 +53,12 @@ fn make() -> Result<(), String> {
     }
     let packed = Command::new("tar")
         .current_dir(&place)
-        .args(["-a", "-c", "-f", "Recorder.zip", "Recorder"])
+        .args(["-a", "-c", "-f", "Haymaker.zip", "Haymaker"])
         .status()
         .map_err(text)?;
     if !packed.success() {
         return Err("the zip file could not be made".into());
     }
-    println!("{}", place.join("Recorder.zip").display());
+    println!("{}", place.join("Haymaker.zip").display());
     Ok(())
 }

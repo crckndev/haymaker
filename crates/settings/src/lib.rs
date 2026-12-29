@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
 /// Used for folders and by Windows until the program has its final name.
-pub const APP_NAME: &str = "Recorder";
+pub const APP_NAME: &str = "Haymaker";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -203,7 +203,7 @@ impl Default for Keys {
     }
 }
 
-/// Commands that are spoken, such as "Recorder, clip that".
+/// Commands that are spoken, such as "Haymaker, clip that".
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Voice {

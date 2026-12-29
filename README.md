@@ -1,4 +1,4 @@
-# Recorder
+# Haymaker
 
 A game clip recorder for Windows that stays out of the game's way. Written in Rust.
 
@@ -55,7 +55,7 @@ You need Windows 10 (2004) or newer, the Visual Studio C++ build tools and Rust.
 version is picked up from `rust-toolchain.toml`.
 
     cargo build --release
-    target\release\app.exe
+    target\release\haymaker.exe
 
 `cargo xtask package` makes a zip file with everything in it. Before that, it checks the programs
 for personal details and secrets. `cargo xtask audit` does the same for the repository.

@@ -1,3 +1,3 @@
 fn main() {
-    resource::embed("Recorder");
+    resource::embed("Haymaker");
 }
