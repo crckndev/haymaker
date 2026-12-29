@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "tools/*", "xtask"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.0.0"
@@ -13,6 +14,7 @@ publish = false
 gpu = { path = "crates/gpu" }
 capture = { path = "crates/capture" }
 encode = { path = "crates/encode" }
+media = { path = "crates/media" }
 windows = "=0.101.0"
 
 [workspace.lints.rust]
@@ -37,3 +39,7 @@ inherits = "release"
 lto = false
 codegen-units = 16
 incremental = true
+
+# One small addition that lets GPUI draw video. See CHANGES.md in the folder.
+[patch.crates-io]
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }

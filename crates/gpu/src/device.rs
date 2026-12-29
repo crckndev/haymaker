@@ -42,6 +42,21 @@ impl Gpu {
         Err(Error::Unsupported("no GPU drives this monitor"))
     }
 
+    /// Finds a GPU by the id another program or library reports for it.
+    pub fn for_luid(luid: (i32, u32)) -> Result<Self> {
+        let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))? };
+        for index in 0.. {
+            let Ok(adapter) = (unsafe { factory.EnumAdapters1(index) }) else {
+                break;
+            };
+            let id = unsafe { adapter.GetDesc1()? }.AdapterLuid;
+            if (id.HighPart, id.LowPart) == luid {
+                return Self::for_adapter(&adapter);
+            }
+        }
+        Err(Error::Unsupported("this GPU is gone"))
+    }
+
     pub fn for_adapter(adapter: &IDXGIAdapter1) -> Result<Self> {
         let desc = unsafe { adapter.GetDesc1()? };
         let end = desc

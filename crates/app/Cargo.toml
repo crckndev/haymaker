@@ -10,5 +10,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+gpu.workspace = true
+media.workspace = true
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
+gpui_renderer_d3d11 = "=0.3.0"
+image = { version = "0.25", default-features = false }
