@@ -14,11 +14,12 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTFLAGS: -Ctarget-feature=+crt-static -Dwarnings
 
 jobs:
   test:
     runs-on: windows-2025
+    env:
+      RUSTFLAGS: -Ctarget-feature=+crt-static -Dwarnings
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,6 +30,8 @@ jobs:
 
   lint:
     runs-on: windows-2025
+    env:
+      RUSTFLAGS: -Ctarget-feature=+crt-static -Dwarnings
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
