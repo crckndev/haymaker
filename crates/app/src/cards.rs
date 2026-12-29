@@ -1,6 +1,6 @@
 //! A clip as it appears in lists: its picture, what happened in it, and what can be done with it.
 
-use crate::controls::{Button, badge, icon, keycap};
+use crate::controls::{Button, badge, icon};
 use crate::graphics::{self, Hovered};
 use crate::overlay::{self, Entry};
 use crate::pictures::{self, Kind as Loaded, strip_frame};
@@ -40,16 +40,13 @@ pub fn symbol(clip: &Clip) -> &'static str {
         ("elimination", "skull-fill"),
     ];
     let found = known.iter().find(|(word, _)| title.contains(word));
-    found.map_or_else(
-        || match clip.kind {
+    found.map_or(match clip.kind {
             Kind::Recording | Kind::Whole => "record-fill",
             Kind::Screenshot => "camera-fill",
             Kind::Imported => "download-simple-bold",
             Kind::Edited => "scissors-fill",
             _ => "bookmark-simple-fill",
-        },
-        |(_, icon)| icon,
-    )
+        }, |(_, icon)| icon)
 }
 
 /// "Mirage, round 14, AK-47"
@@ -350,7 +347,7 @@ pub fn clip_card(
     let menu = move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
         overlay::menu(at, actions(vec![id], album, cx), window, cx);
     };
-    let more = menu.clone();
+    let more = menu;
     let footage = div()
         .id("footage")
         .relative()
@@ -549,14 +546,4 @@ fn picture(
     poster
         .absolute()
         .children(video.map(|image| pictures::paint(image, 0, corner)))
-}
-
-/// Keys and what they do, side by side.
-pub fn key_hint(key: impl Into<SharedString>, text: impl Into<SharedString>) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(7.))
-        .child(keycap(key))
-        .child(div().text_color(theme::text_muted()).child(text.into()))
 }

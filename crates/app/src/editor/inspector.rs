@@ -1376,7 +1376,7 @@ impl Editor {
                 )
             };
         let filter = look.filter;
-        let copied = look.clone();
+        let copied = *look;
         div()
             .flex()
             .flex_col()
@@ -1464,7 +1464,7 @@ impl Editor {
                             .small()
                             .normal()
                             .on_click(cx.listener(move |editor, _, _, cx| {
-                                let look = copied.clone();
+                                let look = copied;
                                 editor.change(cx, |project| {
                                     for item in project.tracks.iter_mut().flat_map(|t| &mut t.items)
                                     {
@@ -1472,7 +1472,7 @@ impl Editor {
                                             item.content,
                                             Content::Video(_) | Content::Image(_)
                                         ) {
-                                            item.look = look.clone();
+                                            item.look = look;
                                         }
                                     }
                                 });

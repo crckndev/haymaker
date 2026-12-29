@@ -8,7 +8,7 @@ use crate::library_page::LibraryPage;
 use crate::overlay::{self, Overlay};
 use crate::settings_page::SettingsPage;
 use crate::stats::StatsPage;
-use crate::store::{self, prefs, store};
+use crate::store::{prefs, store};
 use crate::text_field::{Changed, Done, Leave, TextField};
 use crate::viewer::Viewer;
 use crate::{editor, exports, format, panel, pictures, recorder, theme};

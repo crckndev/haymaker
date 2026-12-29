@@ -15,7 +15,6 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{FOLDERID_Music, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
-use windows::core::PCWSTR;
 
 const TOOLS: [(Tool, &str, &str); 8] = [
     (Tool::Media, "film-strip", "Media"),
@@ -893,7 +892,7 @@ impl Editor {
             let listen = Button::icon_only(("listen", length as usize), "play-fill", "Listen")
                 .small()
                 .quiet()
-                .on_click(cx.listener(move |editor, _, _, cx| {
+                .on_click(cx.listener(move |_editor, _, _, cx| {
                     cx.stop_propagation();
                     if !cx.global::<Silent>().0 {
                         ::sound::play(id, 0.7);
@@ -1133,9 +1132,7 @@ impl Editor {
                 let track = &mut project.tracks[track];
                 if let Some(before) = track
                     .items
-                    .iter_mut()
-                    .filter(|i| i.start < start && i.end() > start)
-                    .next_back()
+                    .iter_mut().rfind(|i| i.start < start && i.end() > start)
                 {
                     before.length = start - before.start;
                 }

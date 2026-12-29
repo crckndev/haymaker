@@ -38,8 +38,10 @@ impl<'a> Bytes<'a> {
         } else {
             let bytes = self.take(length.unsigned_abs() as usize * 2)?;
             let units: Vec<u16> = bytes
-                .chunks_exact(2)
-                .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| u16::from_le_bytes(*b))
                 .collect();
             String::from_utf16_lossy(&units)
         };
@@ -99,7 +101,8 @@ pub(crate) fn read_all(file: &[u8]) -> Option<Match> {
     if version >= 6 {
         let locked = bytes.number()? != 0;
         let length = bytes.number()?;
-        key = Some(bytes.take(length as usize)?).filter(|_| locked);
+        let found = bytes.take(length as usize)?;
+        key = locked.then_some(found);
     }
     if live {
         return None;

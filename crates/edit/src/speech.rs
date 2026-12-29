@@ -55,7 +55,7 @@ fn listen(file: &Path, sounds: &[u32], from: Time, length: Time) -> Result<Vec<i
         let mut samples = Vec::new();
         while let Some(time) = reader.read(&mut samples)? {
             let start = (time - from * 10) * i64::from(HERTZ) / 10_000_000;
-            for (n, group) in samples.chunks_exact(STEP * 2).enumerate() {
+            for (n, group) in samples.as_chunks::<{ STEP * 2 }>().0.iter().enumerate() {
                 if let Some(slot) = usize::try_from(start + n as i64)
                     .ok()
                     .and_then(|n| sum.get_mut(n))

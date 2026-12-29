@@ -1,7 +1,7 @@
 //! Every setting, sorted into pages.
 
 use crate::controls::{
-    Button, Segments, Select, Slider, Switch, heading, icon, keycap, row, rows, title,
+    Button, Select, Slider, Switch, heading, icon, keycap, row, rows, title,
 };
 use crate::overlay;
 use crate::scroller::Scroller;
@@ -1198,26 +1198,6 @@ impl Render for SettingsPage {
                     .child(Scroller::new("settings", content).key(place as u64)),
             )
     }
-}
-
-/// Two ways to look at the same setting: used by the editor's export window as well.
-pub fn heights(now: u32, change: impl Fn(u32, &mut App) + 'static) -> Segments {
-    const HEIGHTS: [u32; 4] = [720, 1080, 1440, 2160];
-    let names = HEIGHTS.map(|h| {
-        (
-            if h == 2160 {
-                "4K".to_owned()
-            } else {
-                format!("{h}p")
-            },
-            None,
-        )
-    });
-    let current = HEIGHTS.iter().position(|&h| h == now).unwrap_or(1);
-    Segments::new("height", names, current, move |index, _, cx| {
-        change(HEIGHTS[index], cx)
-    })
-    .wide()
 }
 
 #[cfg(test)]

@@ -78,7 +78,7 @@ fn last_match(found: &Match, width: f32, window: &mut Window, cx: &mut App) -> D
                     ),
             )
     };
-    let share = if kills > 0 { heads * 100 / kills } else { 0 };
+    let share = (heads * 100).checked_div(kills).unwrap_or(0);
     let (watch, montage) = (ids.clone(), ids.clone());
     let words = div()
         .absolute()

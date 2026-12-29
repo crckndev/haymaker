@@ -318,7 +318,7 @@ impl Track {
                     [0; 4],
                     *handler,
                     [0; 12],
-                    self.info.name.as_bytes().to_vec(),
+                    self.info.name.as_bytes(),
                     [0]
                 )
             ),
@@ -493,10 +493,10 @@ pub fn avc_settings(sps: &[u8], pps: &[u8]) -> Vec<u8> {
     join!(
         [1, sps[1], sps[2], sps[3], 0xff, 0xe1],
         short(sps.len() as u16),
-        sps.to_vec(),
+        sps,
         [1],
         short(pps.len() as u16),
-        pps.to_vec()
+        pps
     )
 }
 

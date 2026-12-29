@@ -487,7 +487,7 @@ impl Editor {
         let entry =
             |label: &'static str, picture: &'static str, act: fn(&mut Self, &mut Context<Self>)| {
                 let me = me.clone();
-                Entry::new(label, move |_, cx| me.update(cx, |e, cx| act(e, cx))).icon(picture)
+                Entry::new(label, move |_, cx| me.update(cx, act)).icon(picture)
             };
         let film = matches!(&item.content, Content::Video(v) if !v.freeze);
         let mut entries = vec![
@@ -875,7 +875,7 @@ impl Editor {
                             let entry = |label, picture, act: fn(&mut Self, &mut Context<Self>)| {
                                 let me = me.clone();
                                 Entry::new(label, move |_: &mut Window, cx: &mut App| {
-                                    me.update(cx, |e, cx| act(e, cx))
+                                    me.update(cx, act)
                                 })
                                 .icon(picture)
                             };

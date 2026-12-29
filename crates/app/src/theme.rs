@@ -30,7 +30,6 @@ colors! {
     blue = 0x5b9dff;
 
     wave_kept = 0xd3d6dc;
-    wave_cut = 0x454953;
     wave_muted = 0x30333a;
 
     // Blocks on the editor's timeline, by what they are.

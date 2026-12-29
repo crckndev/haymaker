@@ -4,9 +4,9 @@ use crate::cards::{self, Options, clip_card};
 use crate::controls::{Button, Segments, Select, Slider, icon, nothing, pill, title};
 use crate::grid::Grid;
 use crate::home::outcome_color;
-use crate::overlay::{self, Entry};
+use crate::overlay::{self};
 use crate::scroller::{Scroll, bar};
-use crate::shell::{self, Place};
+use crate::shell::{self};
 use crate::store::{prefs, set_prefs, store, unix_time};
 use crate::{editor, exports, format, theme};
 use gpui::prelude::*;
@@ -908,11 +908,6 @@ pub fn game_symbol(game: &Game) -> &'static str {
     }
 }
 
-/// Entries for picking a game, used by other pages too.
-pub fn open_library(window: &mut Window, cx: &mut App) {
-    shell::go(Place::Library, window, cx);
-}
-
 impl Render for LibraryPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = window.viewport_size();
@@ -1005,9 +1000,4 @@ impl Render for LibraryPage {
                 exports::import(paths.paths().to_vec(), cx);
             }))
     }
-}
-
-/// Menu entries that lead to other pages, for places without room for buttons.
-pub fn go_entry(name: &'static str, picture: &'static str, place: Place) -> Entry {
-    Entry::new(name, move |window, cx| shell::go(place.clone(), window, cx)).icon(picture)
 }

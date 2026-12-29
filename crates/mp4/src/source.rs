@@ -122,7 +122,7 @@ impl Source {
         };
         let (width, height) = (side(32)?, side(34)?);
         let shown_from =
-            find(track, &[b"edts", b"elst"]).map_or(Ok(0), |edits| first_edit(edits))?;
+            find(track, &[b"edts", b"elst"]).map_or(Ok(0), first_edit)?;
         let samples = samples(table, shown_from)?;
         Ok(Self {
             file,

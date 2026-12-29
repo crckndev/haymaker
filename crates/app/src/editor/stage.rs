@@ -332,7 +332,7 @@ impl Editor {
         let act =
             |label: &'static str, picture: &'static str, act: fn(&mut Self, &mut Context<Self>)| {
                 let me = me.clone();
-                Entry::new(label, move |_, cx| me.update(cx, |e, cx| act(e, cx))).icon(picture)
+                Entry::new(label, move |_, cx| me.update(cx, act)).icon(picture)
             };
         entries.push(act("Move to front", "stack-plus", |e, cx| {
             e.move_to_front(cx)

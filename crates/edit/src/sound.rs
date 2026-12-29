@@ -4,7 +4,7 @@ use crate::model::*;
 use gpu::Result;
 use media::{AudioReader, RATE};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const SECONDS: i64 = RATE as i64;
@@ -38,16 +38,16 @@ struct Shelf {
 }
 
 impl Shelf {
-    fn second(&mut self, file: &PathBuf, stream: u32, index: i64) -> Arc<[i16]> {
+    fn second(&mut self, file: &Path, stream: u32, index: i64) -> Arc<[i16]> {
         self.clock += 1;
-        let key = (file.clone(), stream, index);
+        let key = (file.to_owned(), stream, index);
         if let Some(kept) = self.seconds.get_mut(&key) {
             kept.0 = self.clock;
             return kept.1.clone();
         }
         let tape = self
             .tapes
-            .entry((file.clone(), stream))
+            .entry((file.to_owned(), stream))
             .or_insert_with(|| Tape {
                 reader: AudioReader::open(file, stream).ok(),
                 next: -1,
@@ -67,7 +67,7 @@ impl Shelf {
     }
 
     /// Fills `out` with stereo samples that start at a frame of the file. Silence outside of it.
-    fn read(&mut self, file: &PathBuf, stream: u32, from: i64, out: &mut [f32]) {
+    fn read(&mut self, file: &Path, stream: u32, from: i64, out: &mut [f32]) {
         let mut at = from;
         let mut done = 0;
         while done < out.len() {

@@ -104,6 +104,11 @@ features = [
     "Win32_UI_WindowsAndMessaging",
 ]
 
+[workspace.lints.clippy]
+# Pictures have many properties, and callbacks have long types.
+too_many_arguments = "allow"
+type_complexity = "allow"
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "warn"
 

@@ -1544,7 +1544,7 @@ impl Render for Editor {
             .on_action(cx.listener(|e, _: &Whole, _, cx| e.toggle_whole(cx)))
             .on_action(cx.listener(|e, _: &Shortcuts, window, cx| e.show_shortcuts(window, cx)))
             .on_action(cx.listener(|e, _: &Export, window, cx| e.export(window, cx)))
-            .on_action(cx.listener(|e, _: &Close, window, cx| {
+            .on_action(cx.listener(|e, _: &Close, _window, cx| {
                 if e.whole {
                     e.toggle_whole(cx);
                 } else if !e.chosen.is_empty() || e.cut.is_some() {

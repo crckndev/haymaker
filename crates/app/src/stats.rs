@@ -129,11 +129,8 @@ impl Render for StatsPage {
                 .child(div().truncate().text_color(theme::text_muted()).child(name))
         };
         let part = |a: usize, b: usize| {
-            if b > 0 {
-                format!("{}%", a * 100 / b)
-            } else {
-                "–".into()
-            }
+            let share = (a * 100).checked_div(b);
+            share.map_or_else(|| "–".into(), |share| format!("{share}%"))
         };
         let tiles = div()
             .mt(px(18.))
