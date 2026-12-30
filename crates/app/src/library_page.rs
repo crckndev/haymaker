@@ -19,7 +19,9 @@ use std::time::Instant;
 
 actions!(
     library,
-    [Up, Down, Left, Right, Open, Favorite, Trash, TakeAll]
+    [
+        Up, Down, Left, Right, First, Last, Open, Favorite, Trash, TakeAll
+    ]
 );
 
 pub fn bind_keys(cx: &mut App) {
@@ -29,6 +31,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("down", Down, on),
         KeyBinding::new("left", Left, on),
         KeyBinding::new("right", Right, on),
+        KeyBinding::new("home", First, on),
+        KeyBinding::new("end", Last, on),
         KeyBinding::new("enter", Open, on),
         KeyBinding::new("f", Favorite, on),
         KeyBinding::new("delete", Trash, on),
@@ -989,6 +993,10 @@ impl Render for LibraryPage {
             .on_action(cx.listener(|p, _: &Down, window, cx| p.step(1, true, window, cx)))
             .on_action(cx.listener(|p, _: &Left, window, cx| p.step(-1, false, window, cx)))
             .on_action(cx.listener(|p, _: &Right, window, cx| p.step(1, false, window, cx)))
+            .on_action(cx.listener(|p, _: &First, window, cx| p.choose(0, window, cx)))
+            .on_action(cx.listener(|p, _: &Last, window, cx| {
+                p.choose(p.ids.len().saturating_sub(1), window, cx)
+            }))
             .on_action(cx.listener(|p, _: &Open, window, cx| {
                 if let Some(id) = p.chosen {
                     shell::open_clip(id, p.ids.clone(), None, window, cx);

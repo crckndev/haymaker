@@ -10,6 +10,7 @@
 - “Clip the last thirty seconds” as a spoken command.
 - Home and End jump to the start and the end of a clip.
 - Shift with the left and right arrows moves one second in a clip.
+- Home and End go to the first and the last clip in the library.
 
 ## 0.3.0 (2026-12-30)
 
