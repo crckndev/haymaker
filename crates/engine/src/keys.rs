@@ -1,8 +1,9 @@
 //! Keys that work while a game has the keyboard. Windows tells about them by itself, so nothing
-//! listens to what is typed. Mouse buttons cannot be asked for that way and are looked at a few
-//! times a second instead.
+//! listens to what is typed. Mouse buttons and controllers cannot be asked for that way and are
+//! looked at a few times a second instead.
 
-use settings::{Hotkey, Keys};
+use pad::Pads;
+use settings::{Buttons, Hotkey, Keys, PadKeys};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
@@ -36,6 +37,18 @@ impl Action {
             Self::Panel => keys.panel,
         }
     }
+
+    fn buttons(self, pad: &PadKeys) -> Option<Buttons> {
+        let buttons = match self {
+            Self::Clip => pad.clip,
+            Self::Bookmark => pad.bookmark,
+            Self::Record => pad.record,
+            Self::Screenshot => pad.screenshot,
+            Self::MuteMic => pad.mute_mic,
+            Self::Panel => pad.panel,
+        };
+        buttons.filter(|buttons| !buttons.is_empty())
+    }
 }
 
 pub struct KeyWatch {
@@ -43,6 +56,10 @@ pub struct KeyWatch {
     registered: Vec<i32>,
     /// Buttons to look at, and whether they were down the last time.
     looked_at: Vec<(Action, Hotkey, bool)>,
+    /// The same for controllers, which are left alone unless a button is set.
+    buttons: Vec<(Action, Buttons, bool)>,
+    pads: Option<Pads>,
+    clip: Option<Hotkey>,
 }
 
 fn is_down(key: u16) -> bool {
@@ -54,11 +71,19 @@ fn is_mouse(key: u16) -> bool {
 }
 
 impl KeyWatch {
-    pub fn new(window: HWND, keys: &Keys) -> Self {
+    pub fn new(window: HWND, keys: &Keys, pad: &PadKeys) -> Self {
+        let buttons = ALL.into_iter().filter_map(|action| {
+            // What is held already was not pressed for this.
+            Some((action, action.buttons(pad)?, true))
+        });
+        let buttons: Vec<_> = buttons.collect();
         let mut watch = Self {
             window,
             registered: Vec::new(),
             looked_at: Vec::new(),
+            pads: (!buttons.is_empty()).then(Pads::new),
+            buttons,
+            clip: keys.clip,
         };
         for (index, action) in ALL.into_iter().enumerate() {
             let Some(key) = action.key(keys) else {
@@ -94,7 +119,7 @@ impl KeyWatch {
     }
 
     pub fn has_to_look(&self) -> bool {
-        !self.looked_at.is_empty()
+        !self.looked_at.is_empty() || self.pads.is_some()
     }
 
     /// Everything that was pressed since the last look.
@@ -111,13 +136,24 @@ impl KeyWatch {
             }
             *before = down;
         }
+        if let Some(pads) = &mut self.pads {
+            let held = pads.held();
+            for (action, buttons, before) in &mut self.buttons {
+                let down = held.iter().any(|held| held.contains(*buttons));
+                if down && !*before {
+                    pressed.push(*action);
+                }
+                *before = down;
+            }
+        }
         pressed
     }
-}
 
-/// Whether the clip key is still held.
-pub fn is_held(keys: &Keys) -> bool {
-    keys.clip.is_some_and(|key| is_down(key.key))
+    /// Whether the clip key is still held, or its buttons on a controller.
+    pub fn is_held(&self) -> bool {
+        self.clip.is_some_and(|key| is_down(key.key))
+            || (self.buttons.iter()).any(|(action, _, down)| *action == Action::Clip && *down)
+    }
 }
 
 impl Drop for KeyWatch {

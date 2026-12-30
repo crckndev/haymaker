@@ -11,7 +11,9 @@ use crate::text_field::{Changed, TextField};
 use crate::{cost, folder, format, games, news, others, recorder, theme};
 use gpui::prelude::*;
 use gpui::*;
-use settings::{ClipSound, Corner, Encoder, Hotkey, KeepIn, Quality, Settings};
+use pad::Pads;
+use settings::{Buttons, ClipSound, Corner, Encoder, Hotkey, KeepIn, Quality, Settings};
+use std::time::{Duration, Instant};
 
 const PAGES: [(&str, &str); 10] = [
     ("Recording", "record"),
@@ -30,41 +32,52 @@ pub struct SettingsPage {
     page: &'static str,
     /// The key that is being changed right now.
     listening: Option<usize>,
+    /// The same for a controller, with what waits for its buttons.
+    pad_listening: Option<(usize, Task<()>)>,
     /// The word that spoken commands begin with.
     name: Entity<TextField>,
     focus: FocusHandle,
 }
 
 type Slot = fn(&mut Settings) -> &mut Option<Hotkey>;
+type PadSlot = fn(&mut Settings) -> &mut Option<Buttons>;
 
-const KEYS: [(&str, &str, Slot); 6] = [
+const KEYS: [(&str, &str, Slot, PadSlot); 6] = [
     (
         "Save a clip",
         "Tap for a short clip, hold for a long one",
         |s| &mut s.keys.clip,
+        |s| &mut s.pad.clip,
     ),
     (
         "Mark a moment",
         "Leaves a mark in the recording without saving a clip",
         |s| &mut s.keys.bookmark,
+        |s| &mut s.pad.bookmark,
     ),
     (
         "Start or stop recording",
         "Records until you press it again",
         |s| &mut s.keys.record,
+        |s| &mut s.pad.record,
     ),
-    ("Screenshot", "Saves the current picture of the game", |s| {
-        &mut s.keys.screenshot
-    }),
+    (
+        "Screenshot",
+        "Saves the current picture of the game",
+        |s| &mut s.keys.screenshot,
+        |s| &mut s.pad.screenshot,
+    ),
     (
         "Mute microphone",
         "Only in recordings, not in your voice chat",
         |s| &mut s.keys.mute_mic,
+        |s| &mut s.pad.mute_mic,
     ),
     (
         "Open the panel",
         "Your latest clips, on top of the game",
         |s| &mut s.keys.panel,
+        |s| &mut s.pad.panel,
     ),
 ];
 
@@ -83,6 +96,82 @@ fn hotkey_of(stroke: &Keystroke) -> Option<Hotkey> {
     (hotkey.ctrl, hotkey.shift, hotkey.alt, hotkey.win) =
         (held.control, held.shift, held.alt, held.platform);
     Some(hotkey)
+}
+
+/// The extra buttons of a mouse can be keys too.
+fn mouse_key(event: &MouseDownEvent) -> Option<Hotkey> {
+    let key = match event.button {
+        MouseButton::Middle => 0x04,
+        MouseButton::Navigate(NavigationDirection::Back) => 0x05,
+        MouseButton::Navigate(NavigationDirection::Forward) => 0x06,
+        _ => return None,
+    };
+    let held = &event.modifiers;
+    Some(Hotkey {
+        key,
+        ctrl: held.control,
+        shift: held.shift,
+        alt: held.alt,
+        win: held.platform,
+    })
+}
+
+/// Collects buttons until all of them are let go again.
+fn wait_for_buttons(index: usize, cx: &mut Context<SettingsPage>) -> Task<()> {
+    cx.spawn(async move |page, cx| {
+        let mut pads = Pads::new();
+        let mut pressed = [Buttons::default(); 4];
+        let since = Instant::now();
+        let chosen = loop {
+            let held = pads.held();
+            for (all, held) in pressed.iter_mut().zip(held) {
+                all.0 |= held.0;
+            }
+            let done =
+                (pressed.iter().zip(held)).find(|(all, held)| !all.is_empty() && held.is_empty());
+            if let Some((all, _)) = done {
+                break Some(*all);
+            }
+            if since.elapsed() > Duration::from_secs(15) {
+                break None;
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(16))
+                .await;
+        };
+        let _ = page.update(cx, |page, cx| {
+            if chosen.is_some() {
+                set_prefs(cx, |s| *KEYS[index].3(s) = chosen);
+            }
+            page.pad_listening = None;
+            cx.notify();
+        });
+    })
+}
+
+/// The box that shows a key and waits for another one after a click.
+fn key_field(id: impl Into<ElementId>, listening: bool, taken: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .min_w(px(150.))
+        .h(px(36.))
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .rounded(theme::CONTROL_CORNER)
+        .bg(theme::control())
+        .border_1()
+        .border_color(if listening {
+            theme::accent()
+        } else if taken {
+            theme::red()
+        } else {
+            theme::line()
+        })
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::control_hover()))
 }
 
 fn switch(
@@ -195,6 +284,7 @@ impl SettingsPage {
         Self {
             page: "Recording",
             listening: None,
+            pad_listening: None,
             name,
             focus: cx.focus_handle(),
         }
@@ -204,6 +294,7 @@ impl SettingsPage {
         let line = |name: &str| PAGES.iter().position(|page| page.0 == name);
         let down = line(page) >= line(self.page);
         (self.page, self.listening) = (page, None);
+        self.pad_listening = None;
         motion::enter(cx.entity_id(), (0., if down { 24. } else { -24. }), cx);
         cx.notify();
     }
@@ -467,41 +558,21 @@ impl SettingsPage {
         let lines =
             KEYS.iter()
                 .enumerate()
-                .map(|(index, &(name, about, slot))| {
+                .map(|(index, &(name, about, slot, _))| {
                     let now = *slot(&mut prefs(cx).clone());
                     let listening = self.listening == Some(index);
                     let taken = now.is_some()
                         && KEYS.iter().enumerate().any(|(other, key)| {
                             other != index && *key.2(&mut prefs(cx).clone()) == now
                         });
-                    let field = div()
-                        .id(("key", index))
-                        .min_w(px(150.))
-                        .h(px(36.))
-                        .px(px(12.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(6.))
-                        .rounded(theme::CONTROL_CORNER)
-                        .bg(theme::control())
-                        .border_1()
-                        .border_color(if listening {
-                            theme::accent()
-                        } else if taken {
-                            theme::red()
-                        } else {
-                            theme::line()
-                        })
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme::control_hover()))
+                    let field = key_field(("key", index), listening, taken)
                         .map(|s| match now {
                             _ if listening => s.child("Press a key…"),
                             Some(key) => s.child(keycap(key.to_string())),
                             None => s.text_color(theme::text_muted()).child("Not set"),
                         })
                         .on_click(cx.listener(move |page, _, window, cx| {
-                            page.listening = Some(index);
+                            (page.listening, page.pad_listening) = (Some(index), None);
                             window.focus(&page.focus, cx);
                             cx.notify();
                         }));
@@ -520,7 +591,58 @@ impl SettingsPage {
                     )
                 });
         let lines: Vec<_> = lines.collect();
-        vec![section("In games", lines), self.voice(window, cx)]
+        vec![
+            section("In games", lines),
+            self.pad_keys(cx),
+            self.voice(window, cx),
+        ]
+    }
+
+    /// The same keys on a controller.
+    fn pad_keys(&self, cx: &mut Context<Self>) -> Div {
+        let mut lines = vec![row(
+            "Two buttons together work best",
+            "Games use every single button. For Xbox controllers and others that act like one",
+            div(),
+        )];
+        for (index, &(name, about, _, slot)) in KEYS.iter().enumerate() {
+            let now = *slot(&mut prefs(cx).clone());
+            let listening = self.pad_listening.as_ref().is_some_and(|l| l.0 == index);
+            let taken = now.is_some()
+                && KEYS
+                    .iter()
+                    .enumerate()
+                    .any(|(other, key)| other != index && *key.3(&mut prefs(cx).clone()) == now);
+            let field = key_field(("pad", index), listening, taken)
+                .map(|s| match now {
+                    _ if listening => s.child("Press buttons…"),
+                    Some(buttons) => s.child(keycap(buttons.to_string())),
+                    None => s.text_color(theme::text_muted()).child("Not set"),
+                })
+                .on_click(cx.listener(move |page, _, window, cx| {
+                    page.listening = None;
+                    page.pad_listening = Some((index, wait_for_buttons(index, cx)));
+                    window.focus(&page.focus, cx);
+                    cx.notify();
+                }));
+            let clear =
+                Button::icon_only(("clear pad", index), "x-bold", "Remove").off(now.is_none());
+            lines.push(row(
+                name,
+                if taken {
+                    "These buttons are used twice"
+                } else {
+                    about
+                },
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(field)
+                    .child(clear.on_click(move |_, _, cx| set_prefs(cx, |s| *slot(s) = None))),
+            ));
+        }
+        section("On a controller", lines)
     }
 
     /// Commands that are spoken.
@@ -1236,7 +1358,20 @@ impl SettingsPage {
         ]
     }
 
+    fn mouse(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if let (Some(index), Some(hotkey)) = (self.listening, mouse_key(event)) {
+            cx.stop_propagation();
+            self.listening = None;
+            set_prefs(cx, |s| *KEYS[index].2(s) = Some(hotkey));
+            cx.notify();
+        }
+    }
+
     fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" && self.pad_listening.take().is_some() {
+            cx.stop_propagation();
+            return cx.notify();
+        }
         let Some(index) = self.listening else {
             return;
         };
@@ -1331,6 +1466,7 @@ impl Render for SettingsPage {
             .flex()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .on_any_mouse_down(cx.listener(Self::mouse))
             .child(
                 div()
                     .w(px(212.))

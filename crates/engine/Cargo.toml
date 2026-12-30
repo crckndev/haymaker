@@ -19,6 +19,7 @@ image.workspace = true
 link.workspace = true
 media.workspace = true
 mp4.workspace = true
+pad.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 settings.workspace = true

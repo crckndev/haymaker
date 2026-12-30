@@ -7,7 +7,7 @@ pub use auto::read_replay;
 
 use crate::draw::Painter;
 use crate::games::{Game, game_of};
-use crate::keys::{Action, KeyWatch, is_held};
+use crate::keys::{Action, KeyWatch};
 use crate::note::{Look, Note};
 use crate::pack::Order;
 use crate::record::{Options, Session, Shot, lock};
@@ -525,7 +525,11 @@ impl Desk {
         });
         self.hurry = false;
         self.used = true;
-        self.keys = Some(KeyWatch::new(self.window, &self.settings.keys));
+        self.keys = Some(KeyWatch::new(
+            self.window,
+            &self.settings.keys,
+            &self.settings.pad,
+        ));
         if self.keys.as_ref().is_some_and(KeyWatch::has_to_look) {
             self.timer_on(LOOK, 33);
         }
@@ -713,7 +717,7 @@ impl Desk {
             return self.timer_off(HOLD);
         };
         let long = since.elapsed() >= HELD;
-        if !long && is_held(&self.settings.keys) {
+        if !long && self.keys.as_ref().is_some_and(KeyWatch::is_held) {
             return;
         }
         self.held = None;
@@ -1349,10 +1353,10 @@ impl Desk {
         if self.playing.is_none() {
             return;
         }
-        if old.keys != new.keys {
+        if (&old.keys, &old.pad) != (&new.keys, &new.pad) {
             // The old keys have to be free before the new ones can be taken.
             self.keys = None;
-            self.keys = Some(KeyWatch::new(self.window, &new.keys));
+            self.keys = Some(KeyWatch::new(self.window, &new.keys, &new.pad));
             if self.keys.as_ref().is_some_and(KeyWatch::has_to_look) {
                 self.timer_on(LOOK, 33);
             } else {

@@ -1,8 +1,10 @@
 //! Everything the user can change, stored as one readable JSON file. The recorder and the window
 //! both use it.
 
+mod buttons;
 mod hotkey;
 
+pub use buttons::Buttons;
 pub use hotkey::Hotkey;
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +20,7 @@ pub struct Settings {
     pub recording: Recording,
     pub sound: Sound,
     pub keys: Keys,
+    pub pad: PadKeys,
     pub voice: Voice,
     pub auto_clips: AutoClips,
     pub overlay: Overlay,
@@ -207,6 +210,18 @@ impl Default for Keys {
             panel: key("Alt+F9"),
         }
     }
+}
+
+/// The same on a controller. Nothing is set at first, because games use every button.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PadKeys {
+    pub clip: Option<Buttons>,
+    pub bookmark: Option<Buttons>,
+    pub record: Option<Buttons>,
+    pub screenshot: Option<Buttons>,
+    pub mute_mic: Option<Buttons>,
+    pub panel: Option<Buttons>,
 }
 
 /// Commands that are spoken, such as "Haymaker, clip that".

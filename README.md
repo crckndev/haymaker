@@ -82,6 +82,7 @@ for personal details and secrets. `cargo xtask audit` does the same for the repo
 | `crates/sound` | Recording single programs and microphones, and playing sound |
 | `crates/detect` | Finding out what happens in a match |
 | `crates/voice` | Commands by voice |
+| `crates/pad` | Buttons of a controller |
 | `crates/edit` | Everything that the editor does, without its window |
 | `crates/library` | The list of clips |
 | `crates/setup` | The installer |
