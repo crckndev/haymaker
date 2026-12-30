@@ -8,6 +8,7 @@
   Hollow Knight: Silksong, Sons of the Forest, The Forest,
   Warhammer 40,000: Darktide, Deep Rock Galactic and Euro Truck Simulator 2.
 - “Clip the last thirty seconds” as a spoken command.
+- Home and End jump to the start and the end of a clip.
 
 ## 0.3.0 (2026-12-30)
 

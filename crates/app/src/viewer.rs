@@ -26,6 +26,8 @@ actions!(
         PlayPause,
         Earlier,
         Later,
+        ToStart,
+        ToEnd,
         FrameBack,
         FrameForward,
         KeepFrom,
@@ -49,6 +51,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("k", PlayPause, on),
         KeyBinding::new("left", Earlier, on),
         KeyBinding::new("right", Later, on),
+        KeyBinding::new("home", ToStart, on),
+        KeyBinding::new("end", ToEnd, on),
         KeyBinding::new(",", FrameBack, on),
         KeyBinding::new(".", FrameForward, on),
         KeyBinding::new("i", KeepFrom, on),
@@ -1530,6 +1534,8 @@ impl Render for Viewer {
             .on_action(
                 cx.listener(|v, _: &Later, _, cx| v.go_to(i64::from(v.position()) + 5000, cx)),
             )
+            .on_action(cx.listener(|v, _: &ToStart, _, cx| v.go_to(0, cx)))
+            .on_action(cx.listener(|v, _: &ToEnd, _, cx| v.go_to(i64::from(u32::MAX), cx)))
             .on_action(cx.listener(|v, _: &FrameBack, _, cx| v.frame(-1, cx)))
             .on_action(cx.listener(|v, _: &FrameForward, _, cx| v.frame(1, cx)))
             .on_action(cx.listener(|v, _: &KeepFrom, _, cx| v.keep_here(true, cx)))
