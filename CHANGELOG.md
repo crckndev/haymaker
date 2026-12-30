@@ -6,8 +6,7 @@
 
 - Clips from a controller. Settings, Keys and voice has a new part where every action can get its
   own buttons, such as View and RB together. Holding them saves a long clip, like the clip key.
-  This is for Xbox controllers and others that act like one, and nothing is set at first. It has
-  not been tried with a real controller yet, so reports are welcome.
+  This is for Xbox controllers and others that act like one, and nothing is set at first.
 - The middle and side buttons of a mouse can be chosen as keys by pressing them.
 
 ## 0.2.0 (2026-12-30)
