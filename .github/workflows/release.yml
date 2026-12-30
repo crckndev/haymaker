@@ -33,23 +33,43 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - run: cargo test --workspace --locked
       - run: cargo xtask package
+      - name: Try the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $place = "$env:LOCALAPPDATA\Programs\Haymaker"
+          $list = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Haymaker"
+          $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Haymaker.lnk"
+          # Twice, because an update has to work too.
+          foreach ($time in 1, 2) {
+            $run = Start-Process target/package/Haymaker-Setup.exe --quiet -Wait -PassThru
+            if ($run.ExitCode) { throw "installing failed" }
+          }
+          foreach ($file in "haymaker.exe", "engine.exe") {
+            $new = (Get-FileHash "$place\$file").Hash
+            if ($new -ne (Get-FileHash "target/package/Haymaker/$file").Hash) { throw "$file is different" }
+          }
+          if (-not (Test-Path $menu)) { throw "no entry in the Start menu" }
+          if ("v" + (Get-ItemProperty $list).DisplayVersion -ne $env:GITHUB_REF_NAME) { throw "wrong version" }
+          $run = Start-Process "$place\uninstall.exe" "--remove --quiet" -Wait -PassThru
+          if ($run.ExitCode) { throw "removing failed" }
+          foreach ($left in $place, $list, $menu) { if (Test-Path $left) { throw "$left is still there" } }
       - name: Name the files and note their checksums
         shell: pwsh
         run: |
           $name = "Haymaker-$env:GITHUB_REF_NAME.zip"
           Move-Item target/package/Haymaker.zip $name
-          Copy-Item target/package/Haymaker/*.exe .
-          Get-Item $name, haymaker.exe, engine.exe | ForEach-Object {
+          Move-Item target/package/Haymaker-Setup.exe .
+          Get-Item Haymaker-Setup.exe, $name | ForEach-Object {
             (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower() + "  " + $_.Name
           } | Set-Content SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             Haymaker-*.zip
-            haymaker.exe
-            engine.exe
+            Haymaker-Setup.exe
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME (Get-Item Haymaker-*.zip) haymaker.exe engine.exe SHA256SUMS --verify-tag --title "Haymaker $env:GITHUB_REF_NAME" --notes-file notes.md
+        run: gh release create $env:GITHUB_REF_NAME Haymaker-Setup.exe (Get-Item Haymaker-*.zip) SHA256SUMS --verify-tag --title "Haymaker $env:GITHUB_REF_NAME" --notes-file notes.md

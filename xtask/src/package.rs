@@ -1,4 +1,4 @@
-//! Puts everything that someone needs to run the program into one zip file.
+//! Puts everything that someone needs to run the program into one zip file, and into an installer.
 
 use crate::audit;
 use std::path::Path;
@@ -20,7 +20,7 @@ pub fn run() -> ExitCode {
 fn make() -> Result<(), String> {
     let text = |e: std::io::Error| e.to_string();
     let cargo = std::env::var_os("CARGO").unwrap_or("cargo".into());
-    let built = Command::new(cargo)
+    let built = Command::new(&cargo)
         .args([
             "build",
             "--release",
@@ -60,5 +60,25 @@ fn make() -> Result<(), String> {
         return Err("the zip file could not be made".into());
     }
     println!("{}", place.join("Haymaker.zip").display());
+
+    // The installer holds the same files, so it can only be built after them.
+    let built = Command::new(&cargo)
+        .args(["build", "--release", "--locked", "-p", "setup"])
+        .env(
+            "HAYMAKER_FILES",
+            std::path::absolute(&folder).map_err(text)?,
+        )
+        .status()
+        .map_err(text)?;
+    if !built.success() {
+        return Err("the installer could not be built".into());
+    }
+    let installer = place.join("Haymaker-Setup.exe");
+    std::fs::copy(target.join("release").join("setup.exe"), &installer).map_err(text)?;
+    let checked = audit::run(&[installer.to_string_lossy().into_owned()]);
+    if checked != ExitCode::SUCCESS {
+        return Err("this must not be given to anyone".into());
+    }
+    println!("{}", installer.display());
     Ok(())
 }

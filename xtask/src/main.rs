@@ -10,7 +10,7 @@ cargo xtask audit [FILE or FOLDER]...
     Looks for personal details and secrets. Checks the repository when given nothing.
 
 cargo xtask package
-    Builds the programs, checks them, and puts them into a zip file.";
+    Builds the programs, checks them, and puts them into a zip file and an installer.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
