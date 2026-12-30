@@ -12,6 +12,7 @@
 - Shift with the left and right arrows moves one second in a clip.
 - Home and End go to the first and the last clip in the library.
 - The forward button of a mouse goes forward again after going back.
+- Ctrl with 1 to 6 opens the pages of the window, and Ctrl with a comma opens the settings.
 
 ## 0.3.0 (2026-12-30)
 

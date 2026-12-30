@@ -27,7 +27,13 @@ actions!(
         Close,
         NextControl,
         PreviousControl,
-        Undo
+        Undo,
+        ShowHome,
+        ShowLibrary,
+        ShowAlbums,
+        ShowEdits,
+        ShowStats,
+        ShowSettings,
     ]
 );
 
@@ -38,6 +44,13 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-left", Back, None),
         KeyBinding::new("alt-right", Forward, None),
         KeyBinding::new("escape", Close, None),
+        KeyBinding::new("ctrl-1", ShowHome, None),
+        KeyBinding::new("ctrl-2", ShowLibrary, None),
+        KeyBinding::new("ctrl-3", ShowAlbums, None),
+        KeyBinding::new("ctrl-4", ShowEdits, None),
+        KeyBinding::new("ctrl-5", ShowStats, None),
+        KeyBinding::new("ctrl-6", ShowSettings, None),
+        KeyBinding::new("ctrl-,", ShowSettings, None),
         KeyBinding::new("tab", NextControl, None),
         KeyBinding::new("shift-tab", PreviousControl, None),
     ]);
@@ -909,6 +922,24 @@ impl Render for Shell {
             .on_action(cx.listener(Self::close))
             .on_action(cx.listener(|shell, _: &Back, window, cx| shell.back(window, cx)))
             .on_action(cx.listener(|shell, _: &Forward, window, cx| shell.forward(window, cx)))
+            .on_action(cx.listener(|shell, _: &ShowHome, window, cx| {
+                shell.go(Place::Home, None, window, cx)
+            }))
+            .on_action(cx.listener(|shell, _: &ShowLibrary, window, cx| {
+                shell.go(Place::Library, None, window, cx)
+            }))
+            .on_action(cx.listener(|shell, _: &ShowAlbums, window, cx| {
+                shell.go(Place::Albums, None, window, cx)
+            }))
+            .on_action(cx.listener(|shell, _: &ShowEdits, window, cx| {
+                shell.go(Place::Edits, None, window, cx)
+            }))
+            .on_action(cx.listener(|shell, _: &ShowStats, window, cx| {
+                shell.go(Place::Stats, None, window, cx)
+            }))
+            .on_action(cx.listener(|shell, _: &ShowSettings, window, cx| {
+                shell.go(Place::Settings, None, window, cx)
+            }))
             .on_action(cx.listener(|shell, _: &Search, window, cx| {
                 if shell.editor.is_none() {
                     window.focus(&shell.search.focus_handle(cx), cx);

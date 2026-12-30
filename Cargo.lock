@@ -133,7 +133,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "capture",
@@ -428,7 +428,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bench"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "capture",
  "encode",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "capture"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "gpu",
  "windows 0.101.0",
@@ -916,7 +916,7 @@ dependencies = [
 
 [[package]]
 name = "detect"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "link",
  "ruzstd",
@@ -1025,7 +1025,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "edit"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "encode",
  "gpu",
@@ -1063,7 +1063,7 @@ dependencies = [
 
 [[package]]
 name = "encode"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "gpu",
  "windows 0.101.0",
@@ -1077,7 +1077,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "capture",
  "detect",
@@ -1569,7 +1569,7 @@ dependencies = [
 
 [[package]]
 name = "gpu"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "windows 0.101.0",
 ]
@@ -2159,7 +2159,7 @@ dependencies = [
 
 [[package]]
 name = "icons"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "icu_collections"
@@ -2590,7 +2590,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
 name = "library"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "rusqlite",
  "serde_json",
@@ -2625,7 +2625,7 @@ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
 name = "link"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "gpu",
  "serde",
@@ -2769,7 +2769,7 @@ dependencies = [
 
 [[package]]
 name = "media"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "gpu",
  "image",
@@ -2843,7 +2843,7 @@ dependencies = [
 
 [[package]]
 name = "mp4"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "multiversion"
@@ -3428,7 +3428,7 @@ dependencies = [
 
 [[package]]
 name = "pad"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "settings",
  "windows 0.101.0",
@@ -4004,7 +4004,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "resource"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "resvg"
@@ -4134,7 +4134,7 @@ dependencies = [
 
 [[package]]
 name = "samples"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "encode",
  "gpu",
@@ -4307,7 +4307,7 @@ dependencies = [
 
 [[package]]
 name = "settings"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4315,7 +4315,7 @@ dependencies = [
 
 [[package]]
 name = "setup"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "link",
  "resource",
@@ -4485,7 +4485,7 @@ dependencies = [
 
 [[package]]
 name = "sound"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "gpu",
  "windows 0.101.0",
@@ -5110,7 +5110,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "voice"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "gpu",
  "serde",
@@ -6100,7 +6100,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "y4m"
