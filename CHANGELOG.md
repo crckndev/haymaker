@@ -1,5 +1,13 @@
 # Changes
 
+## 0.4.0 (2026-12-30)
+
+### New
+
+- More games are known by name: Stardew Valley, Balatro, Cuphead,
+  Hollow Knight: Silksong, Sons of the Forest, The Forest,
+  Warhammer 40,000: Darktide, Deep Rock Galactic and Euro Truck Simulator 2.
+
 ## 0.3.0 (2026-12-30)
 
 ### New
