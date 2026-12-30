@@ -21,8 +21,7 @@ These parts are written, but were never run on the real thing.
 
 ## Planned
 
-- [ ] An installer, and a package for winget
-- [ ] A note when there is a new version, only if you want that
+- [ ] A package for winget
 - [ ] Clips by themselves in Rocket League, League of Legends and Dota 2, which have official feeds
 - [ ] Controllers and more mouse buttons as clip keys
 - [ ] A webcam as a track of its own

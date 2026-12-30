@@ -1,5 +1,20 @@
 # Changes
 
+## 0.2.0 (2026-12-30)
+
+### New
+
+- An installer, `Haymaker-Setup.exe`. It needs no administrator rights, updates an older version,
+  and can be removed in Windows' settings. Clips and settings always stay.
+- Haymaker can tell you when there is a new version. It asks once whether you want that, looks at
+  the latest release on GitHub, sends nothing about your PC, and never does it while a game runs.
+  Settings, About has a button to check right away.
+
+### Changed
+
+- The two programs are no longer separate downloads, because they only work together. They are in
+  the installer and in the zip file.
+
 ## 0.1.0 (2026-12-29)
 
 The first release. It has been tried on one PC, with an NVIDIA graphics card and Windows 11.

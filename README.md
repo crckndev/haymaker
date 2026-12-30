@@ -9,9 +9,12 @@ makes clips by itself: kills, aces, wins.
 
 ## Download
 
-Get the zip file from the [latest release](https://github.com/crckndev/haymaker/releases/latest),
-unpack it anywhere and start `haymaker.exe`. Keep `engine.exe` next to it, that is the recorder.
-The programs are not signed yet, so Windows may show a warning at the first start.
+Get `Haymaker-Setup.exe` from the
+[latest release](https://github.com/crckndev/haymaker/releases/latest) and start it. It needs no
+administrator rights. The programs are not signed yet, so Windows may show a warning.
+
+There is also a zip file that needs no installing. Unpack it anywhere and start `haymaker.exe`,
+but keep `engine.exe` next to it, that is the recorder.
 
 It has been tried on one PC with an NVIDIA graphics card and Windows 11. Everything for other
 hardware is written, but not proven. What changed is in [CHANGELOG.md](CHANGELOG.md).
@@ -55,7 +58,8 @@ The clips in these pictures are drawn for them. They are not from a real match.
 ## What it does not do
 
 - It puts nothing into a game and never reads a game's memory.
-- It has no account, sends nothing anywhere and collects nothing.
+- It has no account and collects nothing. The only thing it ever uses the network for is to ask
+  GitHub for the latest version, and only if you turn that on.
 
 ## Building
 
@@ -65,7 +69,7 @@ version is picked up from `rust-toolchain.toml`.
     cargo build --release
     target\release\haymaker.exe
 
-`cargo xtask package` makes a zip file with everything in it. Before that, it checks the programs
+`cargo xtask package` makes a zip file with everything in it, and the installer. Before that, it checks the programs
 for personal details and secrets. `cargo xtask audit` does the same for the repository.
 
 ## How it is built
@@ -80,6 +84,7 @@ for personal details and secrets. `cargo xtask audit` does the same for the repo
 | `crates/voice` | Commands by voice |
 | `crates/edit` | Everything that the editor does, without its window |
 | `crates/library` | The list of clips |
+| `crates/setup` | The installer |
 | `tools/bench` | A stand-in game, and a test of what the recorder costs |
 
 ## Measuring
