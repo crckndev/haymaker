@@ -9,6 +9,7 @@
   Warhammer 40,000: Darktide, Deep Rock Galactic and Euro Truck Simulator 2.
 - “Clip the last thirty seconds” as a spoken command.
 - Home and End jump to the start and the end of a clip.
+- Shift with the left and right arrows moves one second in a clip.
 
 ## 0.3.0 (2026-12-30)
 
