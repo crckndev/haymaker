@@ -11,6 +11,7 @@
 - Home and End jump to the start and the end of a clip.
 - Shift with the left and right arrows moves one second in a clip.
 - Home and End go to the first and the last clip in the library.
+- The forward button of a mouse goes forward again after going back.
 
 ## 0.3.0 (2026-12-30)
 

@@ -933,6 +933,10 @@ impl Render for Shell {
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|shell, _, window, cx| shell.back(window, cx)),
             )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|shell, _, window, cx| shell.forward(window, cx)),
+            )
             .child(main)
             .child(self.overlay.clone())
     }
