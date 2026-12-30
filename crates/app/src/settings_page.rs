@@ -8,7 +8,7 @@ use crate::overlay;
 use crate::scroller::Scroller;
 use crate::store::{prefs, prefs_entity, set_prefs, store};
 use crate::text_field::{Changed, TextField};
-use crate::{cost, folder, format, games, others, recorder, theme};
+use crate::{cost, folder, format, games, news, others, recorder, theme};
 use gpui::prelude::*;
 use gpui::*;
 use settings::{ClipSound, Corner, Encoder, Hotkey, KeepIn, Quality, Settings};
@@ -177,6 +177,7 @@ impl SettingsPage {
         games::observe(cx);
         games::look(cx);
         cost::observe(cx);
+        news::observe(cx);
         cx.observe(&recorder::recorder(cx), |_, _, cx| cx.notify())
             .detach();
         let name = cx.new(|cx| {
@@ -1172,7 +1173,7 @@ impl SettingsPage {
         ]
     }
 
-    fn about(&self) -> Vec<Div> {
+    fn about(&self, cx: &App) -> Vec<Div> {
         let link = |id: &'static str, url: &'static str| {
             Button::new(id, "Open")
                 .after("arrow-square-out-bold")
@@ -1182,12 +1183,13 @@ impl SettingsPage {
             section(
                 "This program",
                 vec![
-                    row(
-                        "Version",
-                        "",
-                        div()
-                            .text_color(theme::text_muted())
-                            .child(env!("CARGO_PKG_VERSION")),
+                    news::line(cx),
+                    switch(
+                        "updates",
+                        "Tell me about new versions",
+                        "Asks GitHub for the latest one now and then, but never while you play",
+                        prefs(cx).window.updates == Some(true),
+                        |s, on| s.window.updates = Some(on),
                     ),
                     row(
                         "Project page",
@@ -1309,7 +1311,7 @@ impl Render for SettingsPage {
             "Editor" => self.editor(cx),
             "Appearance" => self.appearance(cx),
             "Performance" => self.performance(cx),
-            "About" => self.about(),
+            "About" => self.about(cx),
             _ => self.recording(window, cx),
         };
         let sections = sections.into_iter().enumerate();

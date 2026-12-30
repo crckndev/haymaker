@@ -16,6 +16,7 @@ mod grid;
 mod home;
 mod library_page;
 mod motion;
+mod news;
 mod others;
 mod overlay;
 mod panel;

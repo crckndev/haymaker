@@ -443,6 +443,8 @@ pub struct Window {
     pub start_with_windows: bool,
     /// Close the window when a game starts, so it costs nothing while playing.
     pub close_for_games: bool,
+    /// Look for new versions on GitHub. `None` until the user was asked.
+    pub updates: Option<bool>,
     /// Height of the editor's timeline.
     pub timeline: f32,
     /// The user does not want to be told about connecting Counter-Strike 2 any more.
@@ -458,6 +460,7 @@ impl Default for Window {
             hover_play: true,
             start_with_windows: false,
             close_for_games: false,
+            updates: None,
             timeline: 330.,
             cs2_hint_seen: false,
         }

@@ -17,7 +17,7 @@ struct Welcome {
 
 pub fn open(window: &mut Window, cx: &mut App) {
     // Whoever closes this without an answer is not asked again.
-    set_prefs(cx, |_| {});
+    set_prefs(cx, |s| s.window.updates = Some(false));
     let now = store(cx).read(cx).folder().map(Path::to_owned);
     let view = cx.new(|cx| {
         games::observe(cx);
@@ -126,6 +126,7 @@ impl Render for Welcome {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (recording, keys) = (prefs(cx).recording.clone(), prefs(cx).keys.clone());
         let voice = prefs(cx).voice.clone();
+        let updates = prefs(cx).window.updates == Some(true);
         let (mic, start) = (prefs(cx).sound.mic, prefs(cx).window.start_with_windows);
         let places: Vec<_> = (0..self.places.len())
             .map(|index| self.place(index, cx))
@@ -198,6 +199,13 @@ impl Render for Welcome {
                 "Record your microphone",
                 "On a track of its own, so it can be muted in a clip later".into(),
                 Switch::new("mic", mic, |on, _, cx| set_prefs(cx, |s| s.sound.mic = on)),
+            ))
+            .child(line(
+                "Tell me about new versions",
+                "Asks GitHub for the latest one, and says nothing about this PC".into(),
+                Switch::new("updates", updates, |on, _, cx| {
+                    set_prefs(cx, |s| s.window.updates = Some(on))
+                }),
             ))
             .child(line(
                 "Start with Windows",
