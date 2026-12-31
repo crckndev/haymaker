@@ -28,6 +28,8 @@ actions!(
         Later,
         SecondBack,
         SecondForward,
+        Louder,
+        Quieter,
         Slower,
         Faster,
         ToStart,
@@ -57,6 +59,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("right", Later, on),
         KeyBinding::new("shift-left", SecondBack, on),
         KeyBinding::new("shift-right", SecondForward, on),
+        KeyBinding::new("up", Louder, on),
+        KeyBinding::new("down", Quieter, on),
         KeyBinding::new("[", Slower, on),
         KeyBinding::new("]", Faster, on),
         KeyBinding::new("home", ToStart, on),
@@ -355,6 +359,13 @@ impl Viewer {
             engine.set_master(if muted { 0. } else { volume });
         }
         cx.notify();
+    }
+
+    /// Starts from silence when the sound is off.
+    fn change_volume(&mut self, by: f32, cx: &mut Context<Self>) {
+        let now = if self.muted { 0. } else { self.volume };
+        let volume = (now + by).clamp(0., 1.);
+        self.set_loudness(volume, volume == 0., cx);
     }
 
     fn set_rate(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -1550,6 +1561,8 @@ impl Render for Viewer {
             .on_action(cx.listener(|v, _: &SecondForward, _, cx| {
                 v.go_to(i64::from(v.position()) + 1000, cx)
             }))
+            .on_action(cx.listener(|v, _: &Louder, _, cx| v.change_volume(0.05, cx)))
+            .on_action(cx.listener(|v, _: &Quieter, _, cx| v.change_volume(-0.05, cx)))
             .on_action(cx.listener(|v, _: &Slower, _, cx| v.set_rate(v.rate.saturating_sub(1), cx)))
             .on_action(cx.listener(|v, _: &Faster, _, cx| v.set_rate(v.rate + 1, cx)))
             .on_action(cx.listener(|v, _: &ToStart, _, cx| v.go_to(0, cx)))
