@@ -21,6 +21,7 @@
 - Games with swords known by name: Chivalry 2, Mordhau, Kingdom Come: Deliverance and Black Myth: Wukong.
 - Strategy games known by name: Civilization VI, Age of Empires II, Age of Empires IV, Hearts of Iron IV, Stellaris, Crusader Kings III, RimWorld, Factorio and Cities: Skylines II.
 - More games from Blizzard known by name: StarCraft II, Hearthstone, Heroes of the Storm, World of Warcraft Classic and Diablo III.
+- Games that came from PlayStation known by name: God of War, God of War Ragnarök, Marvel's Spider-Man, Ghost of Tsushima, The Last of Us Part I, Horizon Zero Dawn and Horizon Forbidden West.
 
 ### Faster
 

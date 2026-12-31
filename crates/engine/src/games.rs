@@ -176,6 +176,13 @@ const KNOWN: &[(&str, &str)] = &[
     ("heroesofthestorm_x64.exe", "Heroes of the Storm"),
     ("wowclassic.exe", "World of Warcraft Classic"),
     ("diablo iii64.exe", "Diablo III"),
+    ("gow.exe", "God of War"),
+    ("gowr.exe", "God of War Ragnarök"),
+    ("spider-man.exe", "Marvel's Spider-Man"),
+    ("ghostoftsushima.exe", "Ghost of Tsushima"),
+    ("tlou-i.exe", "The Last of Us Part I"),
+    ("horizonzerodawn.exe", "Horizon Zero Dawn"),
+    ("horizonforbiddenwest.exe", "Horizon Forbidden West"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
