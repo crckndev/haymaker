@@ -466,4 +466,18 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn knows_folders_and_other_ways_to_start_a_game() {
+        let java = r"C:\Java\bin\javaw.exe";
+        assert_eq!(
+            name(java, "Lunar Client 1.21", &[]).as_deref(),
+            Some("Minecraft")
+        );
+        assert_eq!(
+            name(r"D:\Games\Heroic\Hades\Hades.exe", "x", &[]).as_deref(),
+            Some("Hades")
+        );
+        assert_eq!(name(r"D:\Games\Heroic\Hades\srcds.exe", "x", &[]), None);
+    }
 }
