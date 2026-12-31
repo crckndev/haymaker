@@ -67,6 +67,7 @@ The clips in these pictures are drawn for them. They are not from a real match.
 - [All keys](docs/shortcuts.md)
 - [Automatic clips](docs/automatic-clips.md)
 - [Clips by voice](docs/voice.md)
+- [Clips from a controller](docs/controllers.md)
 
 ## Building
 
