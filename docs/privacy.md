@@ -10,3 +10,5 @@ Haymaker has no account and collects nothing.
 - **Voice chat** has a track of its own. Mute it in a clip before you share it, if the others would
   not want to be heard.
 - **Games.** It puts nothing into them and does not read their memory.
+
+What the installer changes and how to remove it is in [installing](installing.md).
