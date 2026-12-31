@@ -19,6 +19,7 @@
 ### Fixed
 
 - Clips with “palace” or “place” in their title no longer rank like an ace.
+- Videos named like a device of Windows, such as LPT9, can be exported.
 
 ## 0.6.0 (2026-12-31)
 

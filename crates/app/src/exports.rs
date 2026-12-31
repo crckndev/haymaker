@@ -100,10 +100,11 @@ pub fn file_name(name: &str) -> String {
     let name: String = name.chars().map(clean).take(90).collect();
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     let name = name.trim_matches(['.', ' ']);
-    let known = [
-        "con", "prn", "aux", "nul", "com1", "com2", "com3", "lpt1", "lpt2",
-    ];
-    if name.is_empty() || known.contains(&name.to_lowercase().as_str()) {
+    // Windows keeps these for devices, and all of COM1 to COM9 and LPT1 to LPT9.
+    let small = name.to_lowercase();
+    let port = small.strip_prefix("com").or(small.strip_prefix("lpt"));
+    let port = port.is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit());
+    if name.is_empty() || port || ["con", "prn", "aux", "nul"].contains(&small.as_str()) {
         "Video".into()
     } else {
         name.into()
@@ -1339,6 +1340,8 @@ mod tests {
         assert_eq!(file_name("Ace: 1v5 / \"insane\"?"), "Ace 1v5 insane");
         assert_eq!(file_name("  ..  "), "Video");
         assert_eq!(file_name("CON"), "Video");
+        assert_eq!(file_name("lpt9"), "Video");
+        assert_eq!(file_name("Compact"), "Compact");
         assert_eq!(file_name("round 14."), "round 14");
     }
 
