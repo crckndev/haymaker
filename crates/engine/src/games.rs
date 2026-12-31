@@ -232,6 +232,9 @@ const KNOWN: &[(&str, &str)] = &[
     ("farcry6.exe", "Far Cry 6"),
     ("watchdogs2.exe", "Watch Dogs 2"),
     ("thedivision2.exe", "The Division 2"),
+    ("blackops3.exe", "Call of Duty: Black Ops III"),
+    ("t6mp.exe", "Call of Duty: Black Ops II"),
+    ("iw5mp.exe", "Call of Duty: Modern Warfare 3"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.

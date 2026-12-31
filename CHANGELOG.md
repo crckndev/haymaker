@@ -13,6 +13,7 @@
 - Known by name: NBA 2K25, NBA 2K26, EA Sports FC 24 and eFootball.
 - Known by name: Assassin's Creed Origins, Assassin's Creed Odyssey and Assassin's Creed Mirage.
 - Known by name: Far Cry 5, Far Cry 6, Watch Dogs 2 and The Division 2.
+- Known by name: Call of Duty: Black Ops III, Call of Duty: Black Ops II and Call of Duty: Modern Warfare 3.
 
 ## 0.7.0 (2026-12-31)
 
