@@ -29,6 +29,7 @@
 - “Clip the last ten seconds” as a spoken command.
 - “Clip the last forty five seconds” as a spoken command.
 - “Clip the last three minutes” as a spoken command.
+- J in the player goes ten seconds back.
 
 ### Fixed
 

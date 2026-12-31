@@ -33,6 +33,7 @@ editor shows its own with the ? key.
 |---|---|
 | Space or K | Play or pause |
 | Left, Right | 5 seconds |
+| J | 10 seconds back |
 | Shift+Left, Shift+Right | 1 second |
 | Ctrl+Left, Ctrl+Right | Previous and next kill or bookmark |
 | , and . | One picture |
