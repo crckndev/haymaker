@@ -91,4 +91,11 @@ mod tests {
             assert!(wrong.parse::<Buttons>().is_err(), "{wrong}");
         }
     }
+
+    #[test]
+    fn more_buttons_may_be_held() {
+        let held: Buttons = "View+RB+A".parse().unwrap();
+        assert!(held.contains("View+RB".parse().unwrap()));
+        assert!(!held.contains("View+LB".parse().unwrap()));
+    }
 }
