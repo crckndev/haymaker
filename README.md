@@ -72,6 +72,7 @@ The clips in these pictures are drawn for them. They are not from a real match.
 - [What it knows about you](docs/privacy.md)
 - [If something does not work](docs/troubleshooting.md)
 - [Installing, updating and removing](docs/installing.md)
+- [Searching for clips](docs/search.md)
 
 ## Building
 
