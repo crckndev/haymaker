@@ -698,7 +698,7 @@ impl SettingsPage {
             lines.push(row(
                 "What you can say",
                 format!(
-                    "“{called}, …” clip that, clip the last ten seconds, clip the last fifteen seconds, clip the last thirty seconds, clip the last minute, save the last minute, \
+                    "“{called}, …” clip that, clip the last ten seconds, clip the last fifteen seconds, clip the last thirty seconds, clip the last forty five seconds, clip the last minute, save the last minute, \
                      clip the last two minutes, clip the last five minutes, mark that, mark this, bookmark that, take a screenshot, screenshot that, start recording, \
                      stop recording, mute me, unmute me"
                 ),
