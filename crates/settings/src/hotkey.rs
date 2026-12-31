@@ -171,6 +171,8 @@ mod tests {
             "Mouse 4",
             "7",
             "Key 250",
+            "Ctrl+[",
+            "'",
         ] {
             let hotkey: Hotkey = text.parse().unwrap();
             assert_eq!(hotkey.to_string(), text);
