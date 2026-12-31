@@ -7,3 +7,5 @@ buttons together, and let go.
 - Holding the buttons for a clip saves a long one, like holding the clip key.
 - It works with Xbox controllers and others that act like one to Windows.
 - The game gets the buttons as well. Choose some that do nothing important together.
+
+See also: [all keys](shortcuts.md) and [clips by voice](voice.md).
