@@ -7,6 +7,7 @@
 - E in the library opens the chosen clips in the editor.
 - Ctrl+C in the library copies the chosen clip, ready to paste into a chat.
 - Space in the library ticks the chosen clip.
+- Page Up and Page Down move three rows in the library.
 
 ## 0.5.0 (2026-12-31)
 
