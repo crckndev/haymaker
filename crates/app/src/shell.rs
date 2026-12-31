@@ -46,6 +46,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-left", Back, None),
         KeyBinding::new("alt-right", Forward, None),
         KeyBinding::new("escape", Close, None),
+        KeyBinding::new("alt-home", ShowHome, None),
         KeyBinding::new("f5", Refresh, None),
         KeyBinding::new("ctrl-1", ShowHome, None),
         KeyBinding::new("ctrl-2", ShowLibrary, None),

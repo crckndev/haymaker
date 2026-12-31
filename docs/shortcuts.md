@@ -11,6 +11,7 @@ editor shows its own with the ? key.
 | Ctrl+1 to Ctrl+6 | Home, library, albums, edits, statistics, settings |
 | Ctrl+, | Settings |
 | Alt+Left, Alt+Right | Back and forward |
+| Alt+Home | Home |
 | F5 | Read the library again |
 | Esc | Close what is open |
 
