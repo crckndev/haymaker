@@ -39,6 +39,13 @@ impl Game {
                 "Escape from Tarkov" => "eft",
                 "Team Fortress 2" => "tf2",
                 "Counter-Strike: Global Offensive" => "csgo cs",
+                "League of Legends" => "lol",
+                "Rocket League" => "rl",
+                "Grand Theft Auto V" => "gta gta5 gtav",
+                "Red Dead Redemption 2" => "rdr rdr2",
+                "Dead by Daylight" => "dbd",
+                "World of Warcraft" => "wow",
+                "Minecraft" => "mc",
                 _ => "",
             },
         }
