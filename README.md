@@ -71,6 +71,7 @@ The clips in these pictures are drawn for them. They are not from a real match.
 - [How much space it takes](docs/storage.md)
 - [What it knows about you](docs/privacy.md)
 - [If something does not work](docs/troubleshooting.md)
+- [Installing, updating and removing](docs/installing.md)
 
 ## Building
 
