@@ -17,6 +17,7 @@
 - A middle click on the tray icon saves a clip.
 - The menu of the tray icon can save a long clip too.
 - Minecraft is noticed in Lunar Client and Badlion as well.
+- Games installed by Amazon Games, itch and Heroic are noticed.
 
 ### Faster
 

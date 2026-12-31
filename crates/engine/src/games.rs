@@ -141,6 +141,9 @@ const PLACES: &[&str] = &[
     "\\xboxgames\\",
     "\\battle.net games\\",
     "\\rockstar games\\",
+    "\\amazon games\\library\\",
+    "\\itch\\apps\\",
+    "\\games\\heroic\\",
 ];
 
 /// Things in those folders that are not games.
