@@ -28,6 +28,7 @@ actions!(
         NextControl,
         PreviousControl,
         Undo,
+        Refresh,
         ShowHome,
         ShowLibrary,
         ShowAlbums,
@@ -45,6 +46,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-left", Back, None),
         KeyBinding::new("alt-right", Forward, None),
         KeyBinding::new("escape", Close, None),
+        KeyBinding::new("f5", Refresh, None),
         KeyBinding::new("ctrl-1", ShowHome, None),
         KeyBinding::new("ctrl-2", ShowLibrary, None),
         KeyBinding::new("ctrl-3", ShowAlbums, None),
@@ -940,6 +942,9 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|shell, _: &ShowSettings, window, cx| {
                 shell.go(Place::Settings, None, window, cx)
+            }))
+            .on_action(cx.listener(|_, _: &Refresh, _, cx| {
+                store(cx).update(cx, |s, cx| s.reload(cx));
             }))
             .on_action(cx.listener(|shell, _: &Search, window, cx| {
                 if shell.editor.is_none() {

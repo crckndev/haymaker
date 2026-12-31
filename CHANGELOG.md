@@ -13,6 +13,7 @@
 - X in the player takes back what was cut off at the start and the end.
 - Ctrl+E in the player opens the export.
 - The / key goes to the search field.
+- F5 reads the library again.
 
 ### Faster
 
