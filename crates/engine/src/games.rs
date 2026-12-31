@@ -211,6 +211,9 @@ const KNOWN: &[(&str, &str)] = &[
     ("lop-win64-shipping.exe", "Lies of P"),
     ("hades.exe", "Hades"),
     ("hades2.exe", "Hades II"),
+    ("hollow_knight.exe", "Hollow Knight"),
+    ("celeste.exe", "Celeste"),
+    ("deadcells.exe", "Dead Cells"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
