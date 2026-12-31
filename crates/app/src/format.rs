@@ -24,7 +24,21 @@ pub fn precise(ms: u32) -> String {
 
 /// "1 clip", "7 clips"
 pub fn count(number: usize, name: &str) -> String {
-    format!("{number} {name}{}", if number == 1 { "" } else { "s" })
+    let ending = if number == 1 { "" } else { "s" };
+    format!("{} {name}{ending}", grouped(number))
+}
+
+/// "7", "1,204"
+fn grouped(number: usize) -> String {
+    let digits = number.to_string();
+    let mut text = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }
 
 /// "30 s", "2 min"
@@ -145,6 +159,8 @@ mod tests {
             ["0 MB", "5.0 MB", "1.5 GB", "2.5 TB"]
         );
         assert_eq!([count(1, "clip"), count(0, "clip")], ["1 clip", "0 clips"]);
+        assert_eq!(count(1204, "clip"), "1,204 clips");
+        assert_eq!(count(1_000_000, "clip"), "1,000,000 clips");
         assert_eq!([seconds(45), seconds(120)], ["45 s", "2 min"]);
     }
 
