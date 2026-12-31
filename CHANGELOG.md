@@ -27,6 +27,10 @@
 - The search knows cp2077 as a short name.
 - The search knows l4d2 as a short name.
 
+### Fixed
+
+- The installer of ReShade is not taken for a game.
+
 ## 0.7.0 (2026-12-31)
 
 ### New
