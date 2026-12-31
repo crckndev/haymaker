@@ -192,6 +192,14 @@ const KNOWN: &[(&str, &str)] = &[
     ("stalker2-win64-shipping.exe", "S.T.A.L.K.E.R. 2"),
     ("monsterhunterwilds.exe", "Monster Hunter Wilds"),
     ("monsterhunterworld.exe", "Monster Hunter: World"),
+    ("genshinimpact.exe", "Genshin Impact"),
+    ("starrail.exe", "Honkai: Star Rail"),
+    ("zenlesszonezero.exe", "Zenless Zone Zero"),
+    ("ffxiv_dx11.exe", "Final Fantasy XIV"),
+    ("gw2-64.exe", "Guild Wars 2"),
+    ("lostark.exe", "Lost Ark"),
+    ("eso64.exe", "The Elder Scrolls Online"),
+    ("newworld.exe", "New World"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
