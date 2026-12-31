@@ -130,4 +130,11 @@ mod tests {
         levels.extend([-40.; 40]);
         assert!(found(&levels).is_empty());
     }
+
+    #[test]
+    fn silence_is_never_loud() {
+        for mut meter in [Meter::game(), Meter::voice()] {
+            assert!(!(0..60).any(|_| meter.hear(&[0; 96_000])));
+        }
+    }
 }
