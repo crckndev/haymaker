@@ -126,6 +126,12 @@ const KNOWN: &[(&str, &str)] = &[
     ("beamng.drive.x64.exe", "BeamNG.drive"),
     ("assettocorsa.exe", "Assetto Corsa"),
     ("acs.exe", "Assetto Corsa"),
+    ("f1_24.exe", "F1 24"),
+    ("f1_25.exe", "F1 25"),
+    ("dirtrally2.exe", "DiRT Rally 2.0"),
+    ("ac2-win64-shipping.exe", "Assetto Corsa Competizione"),
+    ("trackmania.exe", "Trackmania"),
+    ("iracingsim64dx11.exe", "iRacing"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.

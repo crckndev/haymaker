@@ -13,6 +13,7 @@
 - “Screenshot that” as a spoken command.
 - “Mark this” as a spoken command.
 - “Save the last minute” as a spoken command.
+- Racing games known by name: F1 24, F1 25, DiRT Rally 2.0, Assetto Corsa Competizione, Trackmania and iRacing.
 
 ### Faster
 
