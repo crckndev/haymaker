@@ -30,6 +30,7 @@
 ### Fixed
 
 - The installer of ReShade is not taken for a game.
+- Special K is not taken for a game.
 
 ## 0.7.0 (2026-12-31)
 

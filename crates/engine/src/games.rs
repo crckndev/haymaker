@@ -304,6 +304,7 @@ const OTHERS: &[&str] = &[
     "srcds",
     "dedicatedserver",
     "reshade",
+    "specialk",
     "vortex.exe",
     "modorganizer",
     "r2modman",
