@@ -50,6 +50,7 @@ impl Game {
                 "Path of Exile" => "poe",
                 "Path of Exile 2" => "poe poe2",
                 "Helldivers 2" => "hd2",
+                "Sea of Thieves" => "sot",
                 _ => "",
             },
         }
