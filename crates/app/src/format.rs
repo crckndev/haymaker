@@ -36,10 +36,12 @@ pub fn seconds(seconds: u32) -> String {
     }
 }
 
-/// "38 MB", "1.4 GB"
+/// "38 MB", "1.4 GB", "2.1 TB"
 pub fn bytes(bytes: u64) -> String {
     let mega = bytes as f64 / f64::from(1 << 20);
-    if mega >= 1024. {
+    if mega >= 1_048_576. {
+        format!("{:.1} TB", mega / 1_048_576.)
+    } else if mega >= 1024. {
         format!("{:.1} GB", mega / 1024.)
     } else if mega >= 10. || bytes == 0 {
         format!("{mega:.0} MB")
@@ -139,8 +141,8 @@ mod tests {
     #[test]
     fn writes_sizes_and_counts() {
         assert_eq!(
-            [bytes(0), bytes(5 << 20), bytes(3 << 29)],
-            ["0 MB", "5.0 MB", "1.5 GB"]
+            [bytes(0), bytes(5 << 20), bytes(3 << 29), bytes(5 << 39)],
+            ["0 MB", "5.0 MB", "1.5 GB", "2.5 TB"]
         );
         assert_eq!([count(1, "clip"), count(0, "clip")], ["1 clip", "0 clips"]);
         assert_eq!([seconds(45), seconds(120)], ["45 s", "2 min"]);

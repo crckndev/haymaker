@@ -2,6 +2,10 @@
 
 ## 0.5.0 (2026-12-31)
 
+### New
+
+- Sizes from 1024 GB on are shown in terabytes.
+
 ### Faster
 
 - Searching a large library copies only the clips that it finds.
