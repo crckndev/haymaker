@@ -161,6 +161,16 @@ const KNOWN: &[(&str, &str)] = &[
     ("mordhau-win64-shipping.exe", "Mordhau"),
     ("kingdomcome.exe", "Kingdom Come: Deliverance"),
     ("b1-win64-shipping.exe", "Black Myth: Wukong"),
+    ("civilizationvi.exe", "Civilization VI"),
+    ("civilizationvi_dx12.exe", "Civilization VI"),
+    ("aoe2de_s.exe", "Age of Empires II"),
+    ("reliccardinal.exe", "Age of Empires IV"),
+    ("hoi4.exe", "Hearts of Iron IV"),
+    ("stellaris.exe", "Stellaris"),
+    ("ck3.exe", "Crusader Kings III"),
+    ("rimworldwin64.exe", "RimWorld"),
+    ("factorio.exe", "Factorio"),
+    ("cities2.exe", "Cities: Skylines II"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
