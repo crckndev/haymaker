@@ -1,4 +1,4 @@
-use crate::{Clip, Match};
+use crate::{Clip, Kind, Match};
 
 /// Keeps the clips that match every word, and the matches that still have clips.
 ///
@@ -59,6 +59,13 @@ fn describe_clip(clip: &Clip) -> String {
         clip.title,
         weapon.replace('-', "")
     );
+    text.push_str(match clip.kind {
+        Kind::Recording => " recording",
+        Kind::Whole => " whole match",
+        Kind::Screenshot => " screenshot",
+        Kind::Imported => " imported",
+        _ => "",
+    });
     if clip.favorite {
         text.push_str(" favorite");
     }

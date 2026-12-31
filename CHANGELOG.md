@@ -19,6 +19,7 @@
 - Minecraft is noticed in Lunar Client and Badlion as well.
 - Games installed by Amazon Games, itch and Heroic are noticed.
 - Searching for “favorite” finds favorites, also together with other words.
+- Searching for “recording”, “screenshot” or “imported” finds clips of that kind.
 
 ### Faster
 
