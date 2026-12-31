@@ -243,6 +243,9 @@ const KNOWN: &[(&str, &str)] = &[
     ("dead space.exe", "Dead Space"),
     ("beat saber.exe", "Beat Saber"),
     ("bladeandsorcery.exe", "Blade and Sorcery"),
+    ("warhammer3.exe", "Total War: Warhammer III"),
+    ("rome2.exe", "Total War: Rome II"),
+    ("vermintide2.exe", "Warhammer: Vermintide 2"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
