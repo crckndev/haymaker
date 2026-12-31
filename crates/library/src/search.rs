@@ -11,9 +11,15 @@ pub fn filter(matches: &[Match], text: &str) -> Vec<Match> {
     }
     let kept = matches.iter().filter_map(|m| {
         let about_match = describe_match(m);
+        // Clips only have to be looked at for words that the match does not have.
+        let rest = words.iter().filter(|word| !has_word(&about_match, word));
+        let rest: Vec<&String> = rest.collect();
         let clips = m.clips.iter().filter(|clip| {
-            let about = format!("{about_match} {}", describe_clip(clip));
-            words.iter().all(|word| has_word(&about, word))
+            if rest.is_empty() {
+                return true;
+            }
+            let about = describe_clip(clip);
+            rest.iter().all(|word| has_word(&about, word))
         });
         let clips: Vec<_> = clips.cloned().collect();
         // Matches without a hit are not copied at all.

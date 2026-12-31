@@ -23,6 +23,7 @@
 
 - Having thousands of clips ticked no longer slows the library down.
 - The library is read without preparing the same questions every time.
+- Searching for a game or a map no longer looks into every clip.
 
 ## 0.5.0 (2026-12-31)
 
