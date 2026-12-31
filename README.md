@@ -37,6 +37,7 @@ hardware is written, but not proven. What changed is in [CHANGELOG.md](CHANGELOG
   vertical video, and montages that cut to the beat of a song.
 - **Copies without loss.** Clips that were only cut are not encoded again.
 - **Panel over the game.** Alt+F9 shows the latest clips without leaving the game.
+- **Keys for everything.** They are listed in [docs/shortcuts.md](docs/shortcuts.md).
 
 ![The editor, with a title over a montage of eleven clips](docs/pictures/editor.webp)
 
