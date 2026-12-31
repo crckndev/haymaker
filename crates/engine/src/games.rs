@@ -183,6 +183,15 @@ const KNOWN: &[(&str, &str)] = &[
     ("tlou-i.exe", "The Last of Us Part I"),
     ("horizonzerodawn.exe", "Horizon Zero Dawn"),
     ("horizonforbiddenwest.exe", "Horizon Forbidden West"),
+    ("skyrimse.exe", "Skyrim"),
+    ("fallout4.exe", "Fallout 4"),
+    ("fallout76.exe", "Fallout 76"),
+    ("starfield.exe", "Starfield"),
+    ("acvalhalla.exe", "Assassin's Creed Valhalla"),
+    ("acshadows.exe", "Assassin's Creed Shadows"),
+    ("stalker2-win64-shipping.exe", "S.T.A.L.K.E.R. 2"),
+    ("monsterhunterwilds.exe", "Monster Hunter Wilds"),
+    ("monsterhunterworld.exe", "Monster Hunter: World"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
