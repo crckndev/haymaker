@@ -6,6 +6,7 @@
 
 - Sizes from 1024 GB on are shown in terabytes.
 - The keys [, ] and ' can be chosen in the settings.
+- “Clip the last fifteen seconds” and “bookmark that” as spoken commands.
 
 ### Faster
 
