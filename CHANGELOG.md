@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0 (2026-12-31)
+
+### New
+
+- E in the library opens the chosen clips in the editor.
+
 ## 0.5.0 (2026-12-31)
 
 ### New
