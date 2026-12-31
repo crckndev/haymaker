@@ -136,6 +136,11 @@ const KNOWN: &[(&str, &str)] = &[
     ("polaris-win64-shipping.exe", "Tekken 8"),
     ("mk12.exe", "Mortal Kombat 1"),
     ("ggst-win64-shipping.exe", "Guilty Gear Strive"),
+    ("re2.exe", "Resident Evil 2"),
+    ("re4.exe", "Resident Evil 4"),
+    ("re8.exe", "Resident Evil Village"),
+    ("outlast2.exe", "Outlast 2"),
+    ("totclient-win64-shipping.exe", "The Outlast Trials"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
