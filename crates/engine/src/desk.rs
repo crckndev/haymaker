@@ -1518,10 +1518,17 @@ impl Desk {
             .playing
             .as_ref()
             .map_or_else(|| "Waiting for a game".to_owned(), |p| p.game.name.clone());
-        let clip = format!("Save the last {} seconds", self.settings.recording.clip);
+        let save = |seconds: u32| match (seconds / 60, seconds % 60) {
+            (1, 0) => "Save the last minute".to_owned(),
+            (minutes, 0) => format!("Save the last {minutes} minutes"),
+            _ => format!("Save the last {seconds} seconds"),
+        };
+        let recorded = &self.settings.recording;
+        let (clip, long) = (save(recorded.clip), save(recorded.long_clip));
         let mut lines = vec![Line::Gray(&head), Line::Break, Line::Text(1, "Open")];
         if playing {
             lines.push(Line::Text(2, &clip));
+            lines.push(Line::Text(11, &long));
             lines.push(Line::Text(
                 3,
                 if recording {
@@ -1549,6 +1556,7 @@ impl Desk {
             6 => drop(self.open_window(&["--page", "settings"])),
             7 => unsafe { PostQuitMessage(0) },
             8 => self.screenshot(),
+            11 => self.save_clip(self.settings.recording.long_clip, false),
             9 => self.bookmark(),
             10 => drop(Command::new("explorer.exe").arg(&self.library).spawn()),
             _ => {}

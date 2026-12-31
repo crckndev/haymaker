@@ -15,6 +15,7 @@
 - The / key goes to the search field.
 - F5 reads the library again.
 - A middle click on the tray icon saves a clip.
+- The menu of the tray icon can save a long clip too.
 
 ### Faster
 
