@@ -10,6 +10,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
 pub struct Usage {
     since: Instant,
+    cores: f32,
     busy: u64,
     shown: (f32, f32),
 }
@@ -46,6 +47,7 @@ impl Usage {
     pub fn new() -> Self {
         Self {
             since: Instant::now(),
+            cores: std::thread::available_parallelism().map_or(1, usize::from) as f32,
             busy: busy(),
             shown: (0., 0.),
         }
@@ -57,8 +59,7 @@ impl Usage {
         let passed = self.since.elapsed();
         if passed.as_secs() >= 3 {
             let now = busy();
-            let cores = std::thread::available_parallelism().map_or(1, usize::from) as f32;
-            let share = (now - self.busy) as f32 / 1e5 / passed.as_secs_f32() / cores;
+            let share = (now - self.busy) as f32 / 1e5 / passed.as_secs_f32() / self.cores;
             self.shown = ((share * 100.).round() / 100., memory().round());
             (self.since, self.busy) = (Instant::now(), now);
         }

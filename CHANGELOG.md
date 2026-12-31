@@ -12,6 +12,7 @@
 
 - Changes to the library wait for the drive less often.
 - Listening for loud moments takes less work.
+- The recorder asks only once how many processors there are.
 
 ### Fixed
 
