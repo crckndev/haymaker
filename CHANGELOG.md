@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.0 (2026-12-31)
+
+### Faster
+
+- Searching a large library copies only the clips that it finds.
+
 ## 0.4.0 (2026-12-30)
 
 ### New

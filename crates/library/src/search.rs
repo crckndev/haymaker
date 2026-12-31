@@ -9,18 +9,22 @@ pub fn filter(matches: &[Match], text: &str) -> Vec<Match> {
     if words.is_empty() {
         return matches.to_vec();
     }
-    let kept = matches.iter().map(|m| {
+    let kept = matches.iter().filter_map(|m| {
         let about_match = describe_match(m);
         let clips = m.clips.iter().filter(|clip| {
             let about = format!("{about_match} {}", describe_clip(clip));
             words.iter().all(|word| has_word(&about, word))
         });
-        Match {
-            clips: clips.cloned().collect(),
-            ..m.clone()
-        }
+        let clips: Vec<_> = clips.cloned().collect();
+        // Matches without a hit are not copied at all.
+        (!clips.is_empty()).then(|| Match {
+            clips,
+            game: m.game.clone(),
+            map: m.map.clone(),
+            ..*m
+        })
     });
-    kept.filter(|m| !m.clips.is_empty()).collect()
+    kept.collect()
 }
 
 /// Matches from the start of words, so "ace" finds an ace but not "surface".
