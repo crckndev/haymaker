@@ -20,7 +20,7 @@ use std::time::Instant;
 actions!(
     library,
     [
-        Up, Down, Left, Right, First, Last, EditClips, Open, Favorite, Trash, TakeAll
+        Up, Down, Left, Right, First, Last, CopyClip, EditClips, Open, Favorite, Trash, TakeAll
     ]
 );
 
@@ -34,6 +34,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("home", First, on),
         KeyBinding::new("end", Last, on),
         KeyBinding::new("e", EditClips, on),
+        KeyBinding::new("ctrl-c", CopyClip, on),
         KeyBinding::new("enter", Open, on),
         KeyBinding::new("f", Favorite, on),
         KeyBinding::new("delete", Trash, on),
@@ -1002,6 +1003,11 @@ impl Render for LibraryPage {
                 let ids = p.current();
                 if !ids.is_empty() {
                     shell::edit_clips(&ids, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|p, _: &CopyClip, window, cx| {
+                if let Some(id) = p.chosen {
+                    exports::copy_clip(id, window, cx);
                 }
             }))
             .on_action(cx.listener(|p, _: &Open, window, cx| {
