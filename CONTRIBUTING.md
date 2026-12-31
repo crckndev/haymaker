@@ -29,3 +29,8 @@ If something makes the recorder faster or slower, `cargo run --release -p bench 
 much. Please add its result.
 
 By contributing, you agree that your work is published under the GPL-3.0.
+
+## Adding a game
+
+Games are in the list `KNOWN` in `crates/engine/src/games.rs`: the name of the program in small
+letters, and the name to show. Games from the usual stores are found without it, by their folder.
