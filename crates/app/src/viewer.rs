@@ -379,7 +379,7 @@ impl Viewer {
     }
 
     /// Goes to the next or the previous kill or bookmark.
-    fn to_mark(&mut self, forward: bool, cx: &mut Context<Self>) {
+    fn jump_to_mark(&mut self, forward: bool, cx: &mut Context<Self>) {
         let now = self.position();
         let marks = self.clip.markers.iter().map(|marker| marker.at_ms);
         let to = if forward {
@@ -1599,8 +1599,8 @@ impl Render for Viewer {
             .on_action(cx.listener(|v, _: &CopyClip, window, cx| {
                 exports::copy_clip(v.clip.id, window, cx);
             }))
-            .on_action(cx.listener(|v, _: &PreviousMark, _, cx| v.to_mark(false, cx)))
-            .on_action(cx.listener(|v, _: &NextMark, _, cx| v.to_mark(true, cx)))
+            .on_action(cx.listener(|v, _: &PreviousMark, _, cx| v.jump_to_mark(false, cx)))
+            .on_action(cx.listener(|v, _: &NextMark, _, cx| v.jump_to_mark(true, cx)))
             .on_action(cx.listener(|v, _: &KeepAll, _, cx| v.keep_all(cx)))
             .on_action(cx.listener(|v, _: &SaveAs, window, cx| {
                 exports::ask_for_clip(v.clip.id, window, cx);
