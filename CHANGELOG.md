@@ -8,6 +8,7 @@
 - Known by name: Hades and Hades II.
 - Known by name: Hollow Knight, Celeste and Dead Cells.
 - Known by name: Undertale and Deltarune.
+- Known by name: Microsoft Flight Simulator and Microsoft Flight Simulator 2024.
 
 ## 0.7.0 (2026-12-31)
 

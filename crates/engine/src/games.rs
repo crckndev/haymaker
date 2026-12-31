@@ -216,6 +216,8 @@ const KNOWN: &[(&str, &str)] = &[
     ("deadcells.exe", "Dead Cells"),
     ("undertale.exe", "Undertale"),
     ("deltarune.exe", "Deltarune"),
+    ("flightsimulator.exe", "Microsoft Flight Simulator"),
+    ("flightsimulator2024.exe", "Microsoft Flight Simulator 2024"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
