@@ -147,6 +147,16 @@ const KNOWN: &[(&str, &str)] = &[
     ("enshrouded.exe", "Enshrouded"),
     ("maine-win64-shipping.exe", "Grounded"),
     ("raft.exe", "Raft"),
+    ("doometernalx64vk.exe", "DOOM Eternal"),
+    ("doomthedarkages.exe", "DOOM: The Dark Ages"),
+    ("borderlands3.exe", "Borderlands 3"),
+    ("ultrakill.exe", "ULTRAKILL"),
+    ("titanfall2.exe", "Titanfall 2"),
+    (
+        "mcc-win64-shipping.exe",
+        "Halo: The Master Chief Collection",
+    ),
+    ("starwarsbattlefrontii.exe", "Star Wars Battlefront II"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.

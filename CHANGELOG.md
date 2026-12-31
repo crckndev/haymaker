@@ -17,6 +17,7 @@
 - Fighting games known by name: Street Fighter 6, Tekken 8, Mortal Kombat 1 and Guilty Gear Strive.
 - Horror games known by name: Resident Evil 2, Resident Evil 4, Resident Evil Village, Outlast 2 and The Outlast Trials.
 - Survival games known by name: 7 Days to Die, Project Zomboid, Conan Exiles, Enshrouded, Grounded and Raft.
+- Shooters known by name: DOOM Eternal, DOOM: The Dark Ages, Borderlands 3, ULTRAKILL, Titanfall 2, Halo: The Master Chief Collection and Star Wars Battlefront II.
 
 ### Faster
 
