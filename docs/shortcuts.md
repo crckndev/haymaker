@@ -1,7 +1,7 @@
 # Keys
 
 Keys for clips in a game are in Settings, Keys and voice. These are the ones of the window. The
-editor shows its own with the ? key.
+editor also shows its own with the ? key.
 
 ## Everywhere
 
@@ -55,3 +55,29 @@ editor shows its own with the ? key.
 | F11 | Fullscreen |
 | Page Up, Page Down | Previous and next clip |
 | Delete | Move to the trash |
+
+## Editor
+
+| Key | What it does |
+|---|---|
+| Space | Play or pause |
+| J, K, L | Slower, pause, faster |
+| Left, Right | One picture |
+| Shift+Left, Shift+Right | 1 second |
+| Home, End | Start and end |
+| Up, Down | Previous and next cut |
+| S or Ctrl+B | Split |
+| Shift+S | Split all tracks |
+| Q, W | Cut off the start or the end |
+| Delete | Remove |
+| Shift+Delete | Remove and close the gap |
+| Ctrl+D | Duplicate |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
+| Ctrl+Z, Ctrl+Y | Undo and redo |
+| M | Marker |
+| + and - | Zoom |
+| Shift+Z | Show all |
+| N | Snapping |
+| R | Loop |
+| F | Fullscreen |
+| Ctrl+E | Export |
