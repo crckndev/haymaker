@@ -52,6 +52,7 @@ impl Game {
                 "Helldivers 2" => "hd2",
                 "Sea of Thieves" => "sot",
                 "Final Fantasy XIV" => "ffxiv ff14",
+                "The Elder Scrolls Online" => "eso",
                 _ => "",
             },
         }
