@@ -8,6 +8,7 @@
 - Short names of shooters work in the search: val, ow2, cod, eft, tf2.
 - So do lol, rl, gta5, rdr2, dbd, wow and mc.
 - Large numbers of clips have commas, such as 1,204 clips.
+- Lengths such as 90 seconds are shown as 1 min 30 s.
 
 ### Faster
 

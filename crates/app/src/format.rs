@@ -41,12 +41,12 @@ fn grouped(number: usize) -> String {
     text
 }
 
-/// "30 s", "2 min"
+/// "30 s", "2 min", "1 min 30 s"
 pub fn seconds(seconds: u32) -> String {
-    if seconds >= 60 && seconds.is_multiple_of(60) {
-        format!("{} min", seconds / 60)
-    } else {
-        format!("{seconds} s")
+    match (seconds / 60, seconds % 60) {
+        (0, seconds) => format!("{seconds} s"),
+        (minutes, 0) => format!("{minutes} min"),
+        (minutes, seconds) => format!("{minutes} min {seconds} s"),
     }
 }
 
@@ -159,6 +159,7 @@ mod tests {
             ["0 MB", "5.0 MB", "1.5 GB", "2.5 TB"]
         );
         assert_eq!([count(1, "clip"), count(0, "clip")], ["1 clip", "0 clips"]);
+        assert_eq!(seconds(90), "1 min 30 s");
         assert_eq!(count(1204, "clip"), "1,204 clips");
         assert_eq!(count(1_000_000, "clip"), "1,000,000 clips");
         assert_eq!([seconds(45), seconds(120)], ["45 s", "2 min"]);
