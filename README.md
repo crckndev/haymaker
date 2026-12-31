@@ -27,6 +27,7 @@ hardware is written, but not proven. What changed is in [CHANGELOG.md](CHANGELOG
   when it starts. Off until you turn it on.
 - **Listens, if you want.** Say the name and "clip that". It uses the speech recognition of
   Windows, and nothing you say leaves the PC.
+- **Works with a controller.** Any buttons pressed together can save a clip.
 - **Clips by itself.** Counter-Strike 2 reports kills through Valve's Game State Integration.
   Rainbow Six Siege and Fortnite are read from the replays that they write. In every other game,
   loud moments can be found by their sound.
