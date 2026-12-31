@@ -37,6 +37,7 @@ actions!(
         Quieter,
         Slower,
         Faster,
+        Normal,
         ToStart,
         ToEnd,
         FrameBack,
@@ -73,6 +74,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("down", Quieter, on),
         KeyBinding::new("[", Slower, on),
         KeyBinding::new("]", Faster, on),
+        KeyBinding::new("r", Normal, on),
         KeyBinding::new("home", ToStart, on),
         KeyBinding::new("end", ToEnd, on),
         KeyBinding::new(",", FrameBack, on),
@@ -104,6 +106,8 @@ const WAVE: f32 = 26.;
 /// Trimming always leaves this much, in milliseconds.
 const SHORTEST: u32 = 500;
 const RATES: [f32; 7] = [0.25, 0.5, 0.75, 1., 1.25, 1.5, 2.];
+/// The place of 1 in there.
+const NORMAL: usize = 3;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Drag {
@@ -238,7 +242,7 @@ impl Viewer {
                 going_to: None,
                 volume,
                 muted,
-                rate: 3,
+                rate: NORMAL,
                 repeat,
                 tab,
                 title,
@@ -1609,6 +1613,7 @@ impl Render for Viewer {
             .on_action(cx.listener(|v, _: &Quieter, _, cx| v.change_volume(-0.05, cx)))
             .on_action(cx.listener(|v, _: &Slower, _, cx| v.set_rate(v.rate.saturating_sub(1), cx)))
             .on_action(cx.listener(|v, _: &Faster, _, cx| v.set_rate(v.rate + 1, cx)))
+            .on_action(cx.listener(|v, _: &Normal, _, cx| v.set_rate(NORMAL, cx)))
             .on_action(cx.listener(|v, _: &ToStart, _, cx| v.go_to(0, cx)))
             .on_action(cx.listener(|v, _: &ToEnd, _, cx| v.go_to(i64::from(u32::MAX), cx)))
             .on_action(cx.listener(|v, _: &FrameBack, _, cx| v.frame(-1, cx)))

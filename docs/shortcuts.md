@@ -40,6 +40,7 @@ editor shows its own with the ? key.
 | Up, Down | Volume |
 | M | Sound off |
 | [ and ] | Slower and faster |
+| R | Normal speed |
 | L | Loop |
 | I, O | Cut off the start or the end here |
 | X | Take back the cuts |
