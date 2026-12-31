@@ -160,4 +160,10 @@ mod tests {
         assert_eq!(found(clips(), "-mirage"), [0; 0]);
         assert_eq!(found(clips(), "-"), [0; 0]);
     }
+
+    #[test]
+    fn a_palace_is_not_an_ace() {
+        assert_eq!(clip(1, "Kill from palace").score(), 0);
+        assert_eq!(clip(1, "Ace, 1v5").score(), 30);
+    }
 }

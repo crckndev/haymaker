@@ -209,7 +209,12 @@ impl Clip {
             ("knife", 20),
             ("zeus", 18),
         ];
-        let special = special.iter().filter(|(word, _)| title.contains(word));
+        let has = |wanted: &str| {
+            title
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|w| w == wanted)
+        };
+        let special = special.iter().filter(|(word, _)| has(word));
         let bonus: u32 = special.map(|(_, points)| points).sum();
         let own = 12 * u32::from(self.favorite) + 2 * self.views.min(5);
         kills as u32 * 10 + headshots as u32 * 4 + bonus + own
