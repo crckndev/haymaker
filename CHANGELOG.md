@@ -5,6 +5,7 @@
 ### New
 
 - A minus in front of a word leaves clips with it out of a search, such as `ace -mirage`.
+- Short names of shooters work in the search: val, ow2, cod, eft, tf2.
 
 ## 0.6.0 (2026-12-31)
 

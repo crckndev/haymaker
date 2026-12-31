@@ -32,7 +32,15 @@ impl Game {
             Self::CounterStrike2 => "cs2 cs csgo counterstrike",
             Self::RainbowSixSiege => "r6 r6s siege",
             Self::Fortnite => "fort fn",
-            Self::Other(_) => "",
+            Self::Other(name) => match name.as_str() {
+                "Valorant" => "val valo",
+                "Overwatch 2" => "ow ow2",
+                "Call of Duty" => "cod",
+                "Escape from Tarkov" => "eft",
+                "Team Fortress 2" => "tf2",
+                "Counter-Strike: Global Offensive" => "csgo cs",
+                _ => "",
+            },
         }
     }
 
