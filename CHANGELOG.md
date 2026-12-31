@@ -11,6 +11,7 @@
 - Known by name: Microsoft Flight Simulator and Microsoft Flight Simulator 2024.
 - Known by name: American Truck Simulator, Farming Simulator 25 and SnowRunner.
 - Known by name: NBA 2K25, NBA 2K26, EA Sports FC 24 and eFootball.
+- Known by name: Assassin's Creed Origins, Assassin's Creed Odyssey and Assassin's Creed Mirage.
 
 ## 0.7.0 (2026-12-31)
 
