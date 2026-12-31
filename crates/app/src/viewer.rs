@@ -32,6 +32,7 @@ actions!(
         PreviousMark,
         NextMark,
         KeepAll,
+        SaveAs,
         Louder,
         Quieter,
         Slower,
@@ -67,6 +68,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-left", PreviousMark, on),
         KeyBinding::new("ctrl-right", NextMark, on),
         KeyBinding::new("x", KeepAll, on),
+        KeyBinding::new("ctrl-e", SaveAs, on),
         KeyBinding::new("up", Louder, on),
         KeyBinding::new("down", Quieter, on),
         KeyBinding::new("[", Slower, on),
@@ -1600,6 +1602,9 @@ impl Render for Viewer {
             .on_action(cx.listener(|v, _: &PreviousMark, _, cx| v.to_mark(false, cx)))
             .on_action(cx.listener(|v, _: &NextMark, _, cx| v.to_mark(true, cx)))
             .on_action(cx.listener(|v, _: &KeepAll, _, cx| v.keep_all(cx)))
+            .on_action(cx.listener(|v, _: &SaveAs, window, cx| {
+                exports::ask_for_clip(v.clip.id, window, cx);
+            }))
             .on_action(cx.listener(|v, _: &Louder, _, cx| v.change_volume(0.05, cx)))
             .on_action(cx.listener(|v, _: &Quieter, _, cx| v.change_volume(-0.05, cx)))
             .on_action(cx.listener(|v, _: &Slower, _, cx| v.set_rate(v.rate.saturating_sub(1), cx)))
