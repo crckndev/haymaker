@@ -11,6 +11,7 @@
 - Lengths such as 90 seconds are shown as 1 min 30 s.
 - R in the player goes back to normal speed.
 - “Screenshot that” as a spoken command.
+- “Mark this” as a spoken command.
 
 ### Faster
 
