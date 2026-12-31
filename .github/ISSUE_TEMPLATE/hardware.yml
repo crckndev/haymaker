@@ -1,0 +1,33 @@
+name: Hardware report
+description: Tell how it runs on your PC, also when everything works
+body:
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card and driver
+      placeholder: Arc B580, driver 32.0.101.6000
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: input
+    id: encoder
+    attributes:
+      label: Encoder
+      description: Settings, Performance, while a game is running
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Which games did you record, and how did picture, sound and frame rate do?
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: Please leave out names, faces and voices of other people.
