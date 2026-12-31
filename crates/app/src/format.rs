@@ -192,4 +192,11 @@ mod tests {
             "names the year"
         );
     }
+
+    #[test]
+    fn writes_tenths() {
+        assert_eq!(precise(7_430), "0:07.4");
+        assert_eq!(precise(59_960), "0:59.9");
+        assert_eq!(precise(0), "0:00.0");
+    }
 }
