@@ -29,6 +29,8 @@ actions!(
         SecondBack,
         SecondForward,
         CopyClip,
+        PreviousMark,
+        NextMark,
         Louder,
         Quieter,
         Slower,
@@ -61,6 +63,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-left", SecondBack, on),
         KeyBinding::new("shift-right", SecondForward, on),
         KeyBinding::new("ctrl-c", CopyClip, on),
+        KeyBinding::new("ctrl-left", PreviousMark, on),
+        KeyBinding::new("ctrl-right", NextMark, on),
         KeyBinding::new("up", Louder, on),
         KeyBinding::new("down", Quieter, on),
         KeyBinding::new("[", Slower, on),
@@ -368,6 +372,21 @@ impl Viewer {
         let now = if self.muted { 0. } else { self.volume };
         let volume = (now + by).clamp(0., 1.);
         self.set_loudness(volume, volume == 0., cx);
+    }
+
+    /// Goes to the next or the previous kill or bookmark.
+    fn to_mark(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let now = self.position();
+        let marks = self.clip.markers.iter().map(|marker| marker.at_ms);
+        let to = if forward {
+            marks.filter(|&at| at > now + 50).min()
+        } else {
+            // While it plays, the mark just passed is not the one that is meant.
+            marks.filter(|&at| at + 700 < now).max()
+        };
+        if let Some(to) = to {
+            self.go_to(i64::from(to), cx);
+        }
     }
 
     fn set_rate(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -1566,6 +1585,8 @@ impl Render for Viewer {
             .on_action(cx.listener(|v, _: &CopyClip, window, cx| {
                 exports::copy_clip(v.clip.id, window, cx);
             }))
+            .on_action(cx.listener(|v, _: &PreviousMark, _, cx| v.to_mark(false, cx)))
+            .on_action(cx.listener(|v, _: &NextMark, _, cx| v.to_mark(true, cx)))
             .on_action(cx.listener(|v, _: &Louder, _, cx| v.change_volume(0.05, cx)))
             .on_action(cx.listener(|v, _: &Quieter, _, cx| v.change_volume(-0.05, cx)))
             .on_action(cx.listener(|v, _: &Slower, _, cx| v.set_rate(v.rate.saturating_sub(1), cx)))

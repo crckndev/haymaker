@@ -9,6 +9,7 @@
 - Space in the library ticks the chosen clip.
 - Page Up and Page Down move three rows in the library.
 - Ctrl+C in the player copies the clip.
+- Ctrl with the left and right arrows jumps between kills and bookmarks in a clip.
 
 ### Faster
 
