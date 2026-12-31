@@ -17,6 +17,9 @@ engine.exe --read    reads one replay of a game, and ends
 engine.exe --listen  knows the words of voice commands, only while they are on
 ```
 
+`crates/pad` asks Windows for the buttons of a controller, and only does so while one is set.
+`crates/setup` is the installer, which carries both programs in itself.
+
 ## From the game to a file
 
 1. **Capture.** Windows copies the game's window into a texture, once per recorded picture and not
