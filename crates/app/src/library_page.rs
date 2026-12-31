@@ -243,13 +243,11 @@ impl LibraryPage {
             shown = single;
         }
         self.ids = Rc::new(shown.iter().flat_map(|m| &m.clips).map(|c| c.id).collect());
-        self.ticked = Rc::new(
-            self.ticked
-                .iter()
-                .copied()
-                .filter(|id| self.ids.contains(id))
-                .collect(),
-        );
+        if !self.ticked.is_empty() {
+            let there: HashSet<i64> = self.ids.iter().copied().collect();
+            let ticked = self.ticked.iter().copied();
+            self.ticked = Rc::new(ticked.filter(|id| there.contains(id)).collect());
+        }
         self.shown = Rc::new(shown);
         cx.notify();
     }

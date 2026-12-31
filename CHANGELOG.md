@@ -9,6 +9,10 @@
 - Space in the library ticks the chosen clip.
 - Page Up and Page Down move three rows in the library.
 
+### Faster
+
+- Having thousands of clips ticked no longer slows the library down.
+
 ## 0.5.0 (2026-12-31)
 
 ### New
