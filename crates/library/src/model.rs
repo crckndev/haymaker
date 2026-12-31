@@ -53,6 +53,7 @@ impl Game {
                 "Sea of Thieves" => "sot",
                 "Final Fantasy XIV" => "ffxiv ff14",
                 "The Elder Scrolls Online" => "eso",
+                "Cyberpunk 2077" => "cp cp2077",
                 _ => "",
             },
         }
