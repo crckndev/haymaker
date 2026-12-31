@@ -157,6 +157,10 @@ const KNOWN: &[(&str, &str)] = &[
         "Halo: The Master Chief Collection",
     ),
     ("starwarsbattlefrontii.exe", "Star Wars Battlefront II"),
+    ("chivalry2-win64-shipping.exe", "Chivalry 2"),
+    ("mordhau-win64-shipping.exe", "Mordhau"),
+    ("kingdomcome.exe", "Kingdom Come: Deliverance"),
+    ("b1-win64-shipping.exe", "Black Myth: Wukong"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
