@@ -20,6 +20,7 @@
 - Shooters known by name: DOOM Eternal, DOOM: The Dark Ages, Borderlands 3, ULTRAKILL, Titanfall 2, Halo: The Master Chief Collection and Star Wars Battlefront II.
 - Games with swords known by name: Chivalry 2, Mordhau, Kingdom Come: Deliverance and Black Myth: Wukong.
 - Strategy games known by name: Civilization VI, Age of Empires II, Age of Empires IV, Hearts of Iron IV, Stellaris, Crusader Kings III, RimWorld, Factorio and Cities: Skylines II.
+- More games from Blizzard known by name: StarCraft II, Hearthstone, Heroes of the Storm, World of Warcraft Classic and Diablo III.
 
 ### Faster
 

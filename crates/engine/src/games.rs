@@ -171,6 +171,11 @@ const KNOWN: &[(&str, &str)] = &[
     ("rimworldwin64.exe", "RimWorld"),
     ("factorio.exe", "Factorio"),
     ("cities2.exe", "Cities: Skylines II"),
+    ("sc2_x64.exe", "StarCraft II"),
+    ("hearthstone.exe", "Hearthstone"),
+    ("heroesofthestorm_x64.exe", "Heroes of the Storm"),
+    ("wowclassic.exe", "World of Warcraft Classic"),
+    ("diablo iii64.exe", "Diablo III"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
