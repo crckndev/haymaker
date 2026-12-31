@@ -8,6 +8,10 @@
 - Short names of shooters work in the search: val, ow2, cod, eft, tf2.
 - So do lol, rl, gta5, rdr2, dbd, wow and mc.
 
+### Faster
+
+- Changes to the library wait for the drive less often.
+
 ### Fixed
 
 - Clips with “palace” or “place” in their title no longer rank like an ace.

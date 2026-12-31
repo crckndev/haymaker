@@ -148,6 +148,8 @@ impl Library {
     fn prepare(db: Connection, folder: &Path) -> Result<Self> {
         db.pragma_update(None, "foreign_keys", true)?;
         db.pragma_update(None, "journal_mode", "WAL")?;
+        // Safe together with the line above, and spares waiting for the drive with every change.
+        db.pragma_update(None, "synchronous", "NORMAL")?;
         let version: u32 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         for step in VERSIONS.iter().skip(version as usize) {
             db.execute_batch(&format!("BEGIN; {step} COMMIT;"))?;
