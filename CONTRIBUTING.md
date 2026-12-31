@@ -34,3 +34,7 @@ By contributing, you agree that your work is published under the GPL-3.0.
 
 Games are in the list `KNOWN` in `crates/engine/src/games.rs`: the name of the program in small
 letters, and the name to show. Games from the usual stores are found without it, by their folder.
+
+## Adding a short name for the search
+
+They are in `nicknames` in `crates/library/src/model.rs`, in small letters with spaces between them.
