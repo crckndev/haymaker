@@ -132,6 +132,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("ac2-win64-shipping.exe", "Assetto Corsa Competizione"),
     ("trackmania.exe", "Trackmania"),
     ("iracingsim64dx11.exe", "iRacing"),
+    ("streetfighter6.exe", "Street Fighter 6"),
+    ("polaris-win64-shipping.exe", "Tekken 8"),
+    ("mk12.exe", "Mortal Kombat 1"),
+    ("ggst-win64-shipping.exe", "Guilty Gear Strive"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
