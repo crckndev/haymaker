@@ -218,7 +218,7 @@ impl Library {
         for (play, clip, _) in self.clips("trashed IS NULL")? {
             clips.entry(play).or_default().push(clip);
         }
-        let mut plays = self.db.prepare(
+        let mut plays = self.db.prepare_cached(
             "SELECT id, game, map, outcome, own, other, started FROM play
              ORDER BY started DESC, id DESC",
         )?;
@@ -262,7 +262,7 @@ impl Library {
 
     /// Clips with the match they belong to and since when they are in the trash.
     fn clips(&self, which: &str) -> Result<Vec<(i64, Clip, Option<i64>)>> {
-        let mut query = self.db.prepare(&format!(
+        let mut query = self.db.prepare_cached(&format!(
             "SELECT id, title, detail, weapon, file, length_ms, width, height, favorite, trim_from,
              trim_to, kind, created, fps, bytes, views, play, trashed
              FROM clip WHERE {which} ORDER BY play, id"
@@ -296,7 +296,7 @@ impl Library {
 
         let mut query = self
             .db
-            .prepare("SELECT clip, at_ms, label FROM marker ORDER BY clip, at_ms")?;
+            .prepare_cached("SELECT clip, at_ms, label FROM marker ORDER BY clip, at_ms")?;
         let mut rows = query.query([])?;
         while let Some(row) = rows.next()? {
             if let Some(&n) = places.get(&row.get(0)?) {
@@ -306,7 +306,7 @@ impl Library {
                 });
             }
         }
-        let mut query = self.db.prepare(
+        let mut query = self.db.prepare_cached(
             "SELECT clip, kind, name, stream, muted, volume FROM track ORDER BY clip, stream",
         )?;
         let mut rows = query.query([])?;
@@ -323,7 +323,7 @@ impl Library {
         }
         let mut query = self
             .db
-            .prepare("SELECT clip, name FROM tag ORDER BY clip, name")?;
+            .prepare_cached("SELECT clip, name FROM tag ORDER BY clip, name")?;
         let mut rows = query.query([])?;
         while let Some(row) = rows.next()? {
             if let Some(&n) = places.get(&row.get(0)?) {
