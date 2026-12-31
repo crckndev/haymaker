@@ -20,6 +20,7 @@
 - Known by name: Total War: Warhammer III, Total War: Rome II and Warhammer: Vermintide 2.
 - The search knows bg3 as a short name.
 - The search knows poe as a short name.
+- The search knows hd2 as a short name.
 
 ## 0.7.0 (2026-12-31)
 

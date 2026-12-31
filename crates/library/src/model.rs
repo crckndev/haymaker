@@ -49,6 +49,7 @@ impl Game {
                 "Baldur's Gate 3" => "bg3",
                 "Path of Exile" => "poe",
                 "Path of Exile 2" => "poe poe2",
+                "Helldivers 2" => "hd2",
                 _ => "",
             },
         }
