@@ -49,6 +49,8 @@ pub struct Picture {
 struct Pictures {
     slots: HashMap<(Kind, PathBuf), Vec<Slot>>,
     replaced: Vec<Arc<RenderImage>>,
+    /// Something was added or loaded since the last look at the limits.
+    changed: bool,
     clock: u64,
 }
 
@@ -88,6 +90,7 @@ pub fn get(
     if instead.is_some() && slots.iter().any(|slot| slot.loading) {
         return instead;
     }
+    pictures.changed = true;
     slots.push(Slot {
         size,
         image: None,
@@ -118,6 +121,9 @@ pub fn free(image: Arc<RenderImage>, cx: &mut App) {
 pub fn trim(window: &mut Window, cx: &mut App) {
     let pictures = cx.default_global::<Pictures>();
     let mut gone = std::mem::take(&mut pictures.replaced);
+    if !std::mem::take(&mut pictures.changed) && gone.is_empty() {
+        return;
+    }
     for slots in pictures.slots.values_mut() {
         while slots.len() > SIZES {
             let old = slots.iter().enumerate().filter(|(_, slot)| !slot.loading);
@@ -167,6 +173,7 @@ fn load(key: (Kind, PathBuf), size: (u32, u32), view: EntityId, cx: &mut App) {
         let image = work.await;
         cx.update(|cx| {
             let pictures = cx.default_global::<Pictures>();
+            pictures.changed = true;
             let Some(slots) = pictures.slots.get_mut(&key) else {
                 return;
             };
