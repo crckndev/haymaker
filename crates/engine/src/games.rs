@@ -241,6 +241,8 @@ const KNOWN: &[(&str, &str)] = &[
     ("re7.exe", "Resident Evil 7"),
     ("alanwake2.exe", "Alan Wake 2"),
     ("dead space.exe", "Dead Space"),
+    ("beat saber.exe", "Beat Saber"),
+    ("bladeandsorcery.exe", "Blade and Sorcery"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.

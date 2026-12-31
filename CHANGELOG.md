@@ -16,6 +16,7 @@
 - Known by name: Call of Duty: Black Ops III, Call of Duty: Black Ops II and Call of Duty: Modern Warfare 3.
 - Known by name: Battlefield 3 and Battlefield Hardline.
 - Known by name: Resident Evil 3, Resident Evil 7, Alan Wake 2 and Dead Space.
+- Known by name: Beat Saber and Blade and Sorcery.
 
 ## 0.7.0 (2026-12-31)
 
