@@ -1528,6 +1528,8 @@ impl Desk {
                     "Start recording"
                 },
             ));
+            lines.push(Line::Text(8, "Take a screenshot"));
+            lines.push(Line::Text(9, "Mark this moment"));
         }
         lines.push(Line::Ticked(4, "Pause", self.paused));
         lines.push(Line::Ticked(5, "Microphone off", self.mic_muted));
@@ -1543,6 +1545,8 @@ impl Desk {
             5 => self.mute_mic(!self.mic_muted),
             6 => drop(self.open_window(&["--page", "settings"])),
             7 => unsafe { PostQuitMessage(0) },
+            8 => self.screenshot(),
+            9 => self.bookmark(),
             _ => {}
         }
     }

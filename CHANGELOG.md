@@ -7,6 +7,7 @@
 - Sizes from 1024 GB on are shown in terabytes.
 - The keys [, ] and ' can be chosen in the settings.
 - “Clip the last fifteen seconds” and “bookmark that” as spoken commands.
+- The menu of the tray icon can take a screenshot and mark a moment.
 
 ### Faster
 
