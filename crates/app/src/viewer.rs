@@ -31,6 +31,7 @@ actions!(
         CopyClip,
         PreviousMark,
         NextMark,
+        KeepAll,
         Louder,
         Quieter,
         Slower,
@@ -65,6 +66,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-c", CopyClip, on),
         KeyBinding::new("ctrl-left", PreviousMark, on),
         KeyBinding::new("ctrl-right", NextMark, on),
+        KeyBinding::new("x", KeepAll, on),
         KeyBinding::new("up", Louder, on),
         KeyBinding::new("down", Quieter, on),
         KeyBinding::new("[", Slower, on),
@@ -387,6 +389,16 @@ impl Viewer {
         if let Some(to) = to {
             self.go_to(i64::from(to), cx);
         }
+    }
+
+    /// Takes back every cut at the start and the end.
+    fn keep_all(&mut self, cx: &mut Context<Self>) {
+        self.clip.trim = None;
+        if let Some(engine) = &self.engine {
+            engine.set_range(0, i64::from(self.clip.length_ms) * MS);
+        }
+        self.keep_trim(cx);
+        cx.notify();
     }
 
     fn set_rate(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -1587,6 +1599,7 @@ impl Render for Viewer {
             }))
             .on_action(cx.listener(|v, _: &PreviousMark, _, cx| v.to_mark(false, cx)))
             .on_action(cx.listener(|v, _: &NextMark, _, cx| v.to_mark(true, cx)))
+            .on_action(cx.listener(|v, _: &KeepAll, _, cx| v.keep_all(cx)))
             .on_action(cx.listener(|v, _: &Louder, _, cx| v.change_volume(0.05, cx)))
             .on_action(cx.listener(|v, _: &Quieter, _, cx| v.change_volume(-0.05, cx)))
             .on_action(cx.listener(|v, _: &Slower, _, cx| v.set_rate(v.rate.saturating_sub(1), cx)))
