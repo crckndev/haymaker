@@ -13,7 +13,8 @@ pub struct Meter {
     /// How much louder than usual counts, in decibels, and what always counts as quiet.
     above: f32,
     least: f32,
-    sum: f64,
+    /// Of squares, in whole numbers. A tenth of a second always fits.
+    sum: u64,
     count: usize,
     usual: f32,
     heard: u32,
@@ -36,7 +37,7 @@ impl Meter {
         Self {
             above,
             least,
-            sum: 0.,
+            sum: 0,
             count: 0,
             usual: least - above,
             heard: 0,
@@ -49,8 +50,7 @@ impl Meter {
     pub fn hear(&mut self, samples: &[i16]) -> bool {
         let mut found = false;
         for sample in samples {
-            let value = f64::from(*sample) / 32768.;
-            self.sum += value * value;
+            self.sum += u64::from(sample.unsigned_abs()).pow(2);
             self.count += 1;
             if self.count == PART {
                 found |= self.part();
@@ -60,8 +60,9 @@ impl Meter {
     }
 
     fn part(&mut self) -> bool {
-        let level = 10. * ((self.sum / PART as f64) as f32).max(1e-9).log10();
-        (self.sum, self.count) = (0., 0);
+        let power = self.sum as f64 / PART as f64 / f64::from(1 << 30);
+        let level = 10. * (power as f32).max(1e-9).log10();
+        (self.sum, self.count) = (0, 0);
         let loud = level > self.least && level > self.usual + self.above;
         self.loud = (self.loud << 1 | u32::from(loud)) & ((1 << PARTS) - 1);
         // Silence says nothing about how loud a game usually is.
