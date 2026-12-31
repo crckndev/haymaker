@@ -40,3 +40,20 @@ pub const PHRASES: &[(&str, Command)] = &[
     ("mute me", Command::Mute(true)),
     ("unmute me", Command::Mute(false)),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::PHRASES;
+
+    #[test]
+    fn every_phrase_is_there_once_and_can_be_heard() {
+        for (at, (phrase, _)) in PHRASES.iter().enumerate() {
+            assert!(!PHRASES[..at].iter().any(|p| p.0 == *phrase), "{phrase}");
+            // What is heard comes in small letters without signs.
+            assert!(
+                phrase.chars().all(|c| c.is_ascii_lowercase() || c == ' '),
+                "{phrase}"
+            );
+        }
+    }
+}
