@@ -38,6 +38,7 @@
 - Videos named like a device of Windows, such as LPT9, can be exported.
 - A game with a name that Windows forbids for folders gets a folder all the same.
 - Mod managers in the folder of a game are not taken for the game.
+- Servers of games in the folder of a game are not taken for the game.
 
 ## 0.6.0 (2026-12-31)
 

@@ -260,6 +260,8 @@ const OTHERS: &[&str] = &[
     "playnite",
     "updater",
     "benchmark helper",
+    "srcds",
+    "dedicatedserver",
     "vortex.exe",
     "modorganizer",
     "r2modman",
