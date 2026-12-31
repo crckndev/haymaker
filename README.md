@@ -69,6 +69,7 @@ The clips in these pictures are drawn for them. They are not from a real match.
 - [Clips by voice](docs/voice.md)
 - [Clips from a controller](docs/controllers.md)
 - [How much space it takes](docs/storage.md)
+- [What it knows about you](docs/privacy.md)
 
 ## Building
 
