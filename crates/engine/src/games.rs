@@ -228,6 +228,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("acorigins.exe", "Assassin's Creed Origins"),
     ("acodyssey.exe", "Assassin's Creed Odyssey"),
     ("acmirage.exe", "Assassin's Creed Mirage"),
+    ("farcry5.exe", "Far Cry 5"),
+    ("farcry6.exe", "Far Cry 6"),
+    ("watchdogs2.exe", "Watch Dogs 2"),
+    ("thedivision2.exe", "The Division 2"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
