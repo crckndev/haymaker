@@ -12,6 +12,7 @@
 - Ctrl with the left and right arrows jumps between kills and bookmarks in a clip.
 - X in the player takes back what was cut off at the start and the end.
 - Ctrl+E in the player opens the export.
+- The / key goes to the search field.
 
 ### Faster
 

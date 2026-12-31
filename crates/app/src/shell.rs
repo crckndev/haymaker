@@ -41,6 +41,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-f", Search, None),
         KeyBinding::new("ctrl-k", Search, Some("Shell")),
+        KeyBinding::new("/", Search, Some("Shell && !TextField")),
         KeyBinding::new("alt-left", Back, None),
         KeyBinding::new("alt-right", Forward, None),
         KeyBinding::new("escape", Close, None),
