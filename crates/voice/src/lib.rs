@@ -32,6 +32,7 @@ pub const PHRASES: &[(&str, Command)] = &[
     ("mark that", Command::Mark),
     ("bookmark that", Command::Mark),
     ("take a screenshot", Command::Screenshot),
+    ("screenshot that", Command::Screenshot),
     ("start recording", Command::Record(true)),
     ("stop recording", Command::Record(false)),
     ("mute me", Command::Mute(true)),
