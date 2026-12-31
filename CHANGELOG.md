@@ -25,6 +25,7 @@
 - The search knows ffxiv and ff14 as a short name.
 - The search knows eso as a short name.
 - The search knows cp2077 as a short name.
+- The search knows l4d2 as a short name.
 
 ## 0.7.0 (2026-12-31)
 

@@ -54,6 +54,7 @@ impl Game {
                 "Final Fantasy XIV" => "ffxiv ff14",
                 "The Elder Scrolls Online" => "eso",
                 "Cyberpunk 2077" => "cp cp2077",
+                "Left 4 Dead 2" => "l4d l4d2",
                 _ => "",
             },
         }
