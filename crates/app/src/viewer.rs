@@ -28,6 +28,7 @@ actions!(
         Later,
         SecondBack,
         SecondForward,
+        CopyClip,
         Louder,
         Quieter,
         Slower,
@@ -59,6 +60,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("right", Later, on),
         KeyBinding::new("shift-left", SecondBack, on),
         KeyBinding::new("shift-right", SecondForward, on),
+        KeyBinding::new("ctrl-c", CopyClip, on),
         KeyBinding::new("up", Louder, on),
         KeyBinding::new("down", Quieter, on),
         KeyBinding::new("[", Slower, on),
@@ -1560,6 +1562,9 @@ impl Render for Viewer {
             )
             .on_action(cx.listener(|v, _: &SecondForward, _, cx| {
                 v.go_to(i64::from(v.position()) + 1000, cx)
+            }))
+            .on_action(cx.listener(|v, _: &CopyClip, window, cx| {
+                exports::copy_clip(v.clip.id, window, cx);
             }))
             .on_action(cx.listener(|v, _: &Louder, _, cx| v.change_volume(0.05, cx)))
             .on_action(cx.listener(|v, _: &Quieter, _, cx| v.change_volume(-0.05, cx)))

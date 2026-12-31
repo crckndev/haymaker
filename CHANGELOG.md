@@ -8,6 +8,7 @@
 - Ctrl+C in the library copies the chosen clip, ready to paste into a chat.
 - Space in the library ticks the chosen clip.
 - Page Up and Page Down move three rows in the library.
+- Ctrl+C in the player copies the clip.
 
 ### Faster
 
