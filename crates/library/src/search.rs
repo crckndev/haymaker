@@ -136,4 +136,11 @@ mod tests {
         liked.favorite = true;
         assert_eq!(found(vec![liked, clip(2, "Ace")], "ace favorite"), [1]);
     }
+
+    #[test]
+    fn finds_kinds_of_clips() {
+        let mut picture = clip(1, "Nice view");
+        picture.kind = Kind::Screenshot;
+        assert_eq!(found(vec![picture, clip(2, "Ace")], "screenshot"), [1]);
+    }
 }
