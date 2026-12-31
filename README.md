@@ -62,6 +62,11 @@ The clips in these pictures are drawn for them. They are not from a real match.
 - It has no account and collects nothing. The only thing it ever uses the network for is to ask
   GitHub for the latest version, and only if you turn that on.
 
+## Help
+
+- [All keys](docs/shortcuts.md)
+- [Automatic clips](docs/automatic-clips.md)
+
 ## Building
 
 You need Windows 10 (2004) or newer, the Visual Studio C++ build tools and Rust. The right Rust
