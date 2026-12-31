@@ -221,6 +221,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("amtrucks.exe", "American Truck Simulator"),
     ("farmingsimulator2025game.exe", "Farming Simulator 25"),
     ("snowrunner.exe", "SnowRunner"),
+    ("nba2k25.exe", "NBA 2K25"),
+    ("nba2k26.exe", "NBA 2K26"),
+    ("fc24.exe", "EA Sports FC 24"),
+    ("efootball.exe", "eFootball"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
