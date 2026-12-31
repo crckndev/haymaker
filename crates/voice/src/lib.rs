@@ -24,6 +24,7 @@ pub const PHRASES: &[(&str, Command)] = &[
     ("clip that", Command::Clip(None)),
     ("clip it", Command::Clip(None)),
     ("save that", Command::Clip(None)),
+    ("clip the last ten seconds", Command::Clip(Some(10))),
     ("clip the last fifteen seconds", Command::Clip(Some(15))),
     ("clip the last thirty seconds", Command::Clip(Some(30))),
     ("clip the last minute", Command::Clip(Some(60))),
