@@ -1,5 +1,11 @@
 # Changes
 
+## 0.8.0 (2026-12-31)
+
+### New
+
+- Known by name: Dark Souls II, Dark Souls, Armored Core VI and Lies of P.
+
 ## 0.7.0 (2026-12-31)
 
 ### New

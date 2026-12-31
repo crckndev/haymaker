@@ -205,6 +205,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("content warning.exe", "Content Warning"),
     ("splitfiction.exe", "Split Fiction"),
     ("ittakestwo.exe", "It Takes Two"),
+    ("darksoulsii.exe", "Dark Souls II"),
+    ("darksoulsremastered.exe", "Dark Souls"),
+    ("armoredcore6.exe", "Armored Core VI"),
+    ("lop-win64-shipping.exe", "Lies of P"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
