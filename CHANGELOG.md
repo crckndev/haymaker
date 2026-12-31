@@ -31,6 +31,7 @@
 - “Clip the last three minutes” as a spoken command.
 - J in the player goes ten seconds back.
 - Alt+Home goes to the home page.
+- Ctrl+D in the library lets go of all ticked clips.
 
 ### Fixed
 

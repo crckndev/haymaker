@@ -21,7 +21,7 @@ actions!(
     library,
     [
         Up, Down, Left, Right, First, Last, FarUp, FarDown, Tick, CopyClip, EditClips, Open,
-        Favorite, Trash, TakeAll
+        Favorite, Trash, TakeAll, TakeNone
     ]
 );
 
@@ -43,6 +43,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("f", Favorite, on),
         KeyBinding::new("delete", Trash, on),
         KeyBinding::new("ctrl-a", TakeAll, on),
+        KeyBinding::new("ctrl-d", TakeNone, on),
     ]);
 }
 
@@ -1034,6 +1035,9 @@ impl Render for LibraryPage {
                 if !ids.is_empty() {
                     store(cx).update(cx, |s, cx| s.trash(ids, cx));
                 }
+            }))
+            .on_action(cx.listener(|p, _: &TakeNone, _, cx| {
+                p.let_go(cx);
             }))
             .on_action(cx.listener(|p, _: &TakeAll, _, cx| {
                 p.ticked = Rc::new(p.ids.iter().copied().collect());

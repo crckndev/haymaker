@@ -23,6 +23,7 @@ editor shows its own with the ? key.
 | Enter | Play it |
 | Space | Tick it |
 | Ctrl+A | Tick all |
+| Ctrl+D | Tick none |
 | E | Edit |
 | F | Favorite |
 | Ctrl+C | Copy |
