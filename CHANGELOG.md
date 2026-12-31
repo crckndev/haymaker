@@ -5,6 +5,7 @@
 ### Faster
 
 - Searching a large library copies only the clips that it finds.
+- Thumbnails are made without copying the picture in between.
 
 ## 0.4.0 (2026-12-30)
 

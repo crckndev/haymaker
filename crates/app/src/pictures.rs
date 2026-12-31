@@ -203,8 +203,9 @@ fn load_whole(path: &Path, size: (u32, u32)) -> Option<RenderImage> {
     let scale = (w / sw).min(h / sh);
     let (cw, ch) = ((sw * scale).round() as u32, (sh * scale).round() as u32);
     let (x, y) = ((picture.width() - cw) / 2, (picture.height() - ch) / 2);
-    let cut = crop_imm(&picture, x, y, cw, ch).to_image();
-    let picture = resize(&cut, size.0.max(1), size.1.max(1), FilterType::CatmullRom);
+    // Read straight from the whole picture, without a copy of the part.
+    let cut = crop_imm(&picture, x, y, cw, ch);
+    let picture = resize(&*cut, size.0.max(1), size.1.max(1), FilterType::CatmullRom);
     Some(RenderImage::new(vec![Frame::new(picture)]))
 }
 
