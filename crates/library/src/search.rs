@@ -59,6 +59,9 @@ fn describe_clip(clip: &Clip) -> String {
         clip.title,
         weapon.replace('-', "")
     );
+    if clip.favorite {
+        text.push_str(" favorite");
+    }
     for tag in &clip.tags {
         text.push(' ');
         text.push_str(tag);
