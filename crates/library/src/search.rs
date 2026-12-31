@@ -79,3 +79,54 @@ fn describe_clip(clip: &Clip) -> String {
     }
     text.to_lowercase()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Game, Outcome};
+
+    fn clip(id: i64, title: &str) -> Clip {
+        Clip {
+            id,
+            title: title.into(),
+            detail: None,
+            weapon: Some("AK-47".into()),
+            file: "a.mp4".into(),
+            length_ms: 30_000,
+            size: (1920, 1080),
+            favorite: false,
+            trim: None,
+            markers: Vec::new(),
+            tracks: Vec::new(),
+            kind: Kind::Auto,
+            created: 0,
+            fps: 60,
+            bytes: 1,
+            views: 0,
+            tags: Vec::new(),
+        }
+    }
+
+    fn found(clips: Vec<Clip>, text: &str) -> Vec<i64> {
+        let one = Match {
+            id: 1,
+            game: Game::CounterStrike2,
+            map: Some("Mirage".into()),
+            outcome: Some(Outcome::Won),
+            score: Some((13, 9)),
+            started: 0,
+            clips,
+        };
+        let found = filter(&[one], text);
+        found.iter().flat_map(|m| &m.clips).map(|c| c.id).collect()
+    }
+
+    #[test]
+    fn words_may_be_about_the_match_or_the_clip() {
+        let clips = || vec![clip(1, "Ace"), clip(2, "3K")];
+        assert_eq!(found(clips(), "mirage"), [1, 2]);
+        assert_eq!(found(clips(), "mirage ace"), [1]);
+        assert_eq!(found(clips(), "ace inferno"), [0; 0]);
+        assert_eq!(found(clips(), "ak47 won"), [1, 2]);
+    }
+}
