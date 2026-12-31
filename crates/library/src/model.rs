@@ -46,6 +46,7 @@ impl Game {
                 "Dead by Daylight" => "dbd",
                 "World of Warcraft" => "wow",
                 "Minecraft" => "mc",
+                "Baldur's Gate 3" => "bg3",
                 _ => "",
             },
         }

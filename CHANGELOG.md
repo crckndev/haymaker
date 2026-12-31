@@ -18,6 +18,7 @@
 - Known by name: Resident Evil 3, Resident Evil 7, Alan Wake 2 and Dead Space.
 - Known by name: Beat Saber and Blade and Sorcery.
 - Known by name: Total War: Warhammer III, Total War: Rome II and Warhammer: Vermintide 2.
+- The search knows bg3 as a short name.
 
 ## 0.7.0 (2026-12-31)
 
