@@ -15,6 +15,7 @@
 - Known by name: Far Cry 5, Far Cry 6, Watch Dogs 2 and The Division 2.
 - Known by name: Call of Duty: Black Ops III, Call of Duty: Black Ops II and Call of Duty: Modern Warfare 3.
 - Known by name: Battlefield 3 and Battlefield Hardline.
+- Known by name: Resident Evil 3, Resident Evil 7, Alan Wake 2 and Dead Space.
 
 ## 0.7.0 (2026-12-31)
 

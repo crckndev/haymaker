@@ -237,6 +237,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("iw5mp.exe", "Call of Duty: Modern Warfare 3"),
     ("bf3.exe", "Battlefield 3"),
     ("bfh.exe", "Battlefield Hardline"),
+    ("re3.exe", "Resident Evil 3"),
+    ("re7.exe", "Resident Evil 7"),
+    ("alanwake2.exe", "Alan Wake 2"),
+    ("dead space.exe", "Dead Space"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
