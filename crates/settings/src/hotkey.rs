@@ -15,7 +15,7 @@ pub struct Hotkey {
 }
 
 /// Keys with names. Letters, digits and F1 to F24 are worked out.
-const NAMED: [(u16, &str); 45] = [
+const NAMED: [(u16, &str); 48] = [
     (0x05, "Mouse 4"),
     (0x06, "Mouse 5"),
     (0x04, "Middle mouse"),
@@ -60,7 +60,10 @@ const NAMED: [(u16, &str); 45] = [
     (0xbe, "."),
     (0xbf, "/"),
     (0xc0, "`"),
+    (0xdb, "["),
     (0xdc, "\\"),
+    (0xdd, "]"),
+    (0xde, "'"),
 ];
 
 impl Hotkey {

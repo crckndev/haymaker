@@ -5,6 +5,7 @@
 ### New
 
 - Sizes from 1024 GB on are shown in terabytes.
+- The keys [, ] and ' can be chosen in the settings.
 
 ### Faster
 
