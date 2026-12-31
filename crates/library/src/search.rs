@@ -3,23 +3,31 @@ use crate::{Clip, Kind, Match};
 /// Keeps the clips that match every word, and the matches that still have clips.
 ///
 /// Words can be parts of the game, a common nickname for it, the map, the result, the clip's
-/// title, the weapon, or where in the match it happened.
+/// title, the weapon, or where in the match it happened. A word with a minus in front must not
+/// be there.
 pub fn filter(matches: &[Match], text: &str) -> Vec<Match> {
-    let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
-    if words.is_empty() {
+    let all = text.split_whitespace().map(str::to_lowercase);
+    let (without, words): (Vec<String>, Vec<String>) =
+        all.partition(|word| word.len() > 1 && word.starts_with('-'));
+    let without: Vec<&str> = without.iter().map(|word| &word[1..]).collect();
+    if words.is_empty() && without.is_empty() {
         return matches.to_vec();
     }
     let kept = matches.iter().filter_map(|m| {
         let about_match = describe_match(m);
+        if without.iter().any(|word| has_word(&about_match, word)) {
+            return None;
+        }
         // Clips only have to be looked at for words that the match does not have.
         let rest = words.iter().filter(|word| !has_word(&about_match, word));
         let rest: Vec<&String> = rest.collect();
         let clips = m.clips.iter().filter(|clip| {
-            if rest.is_empty() {
+            if rest.is_empty() && without.is_empty() {
                 return true;
             }
             let about = describe_clip(clip);
             rest.iter().all(|word| has_word(&about, word))
+                && !without.iter().any(|word| has_word(&about, word))
         });
         let clips: Vec<_> = clips.cloned().collect();
         // Matches without a hit are not copied at all.
@@ -142,5 +150,14 @@ mod tests {
         let mut picture = clip(1, "Nice view");
         picture.kind = Kind::Screenshot;
         assert_eq!(found(vec![picture, clip(2, "Ace")], "screenshot"), [1]);
+    }
+
+    #[test]
+    fn leaves_out_words_with_a_minus() {
+        let clips = || vec![clip(1, "Ace"), clip(2, "3K")];
+        assert_eq!(found(clips(), "-ace"), [2]);
+        assert_eq!(found(clips(), "mirage -3k"), [1]);
+        assert_eq!(found(clips(), "-mirage"), [0; 0]);
+        assert_eq!(found(clips(), "-"), [0; 0]);
     }
 }

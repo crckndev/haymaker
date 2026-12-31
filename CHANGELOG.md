@@ -1,5 +1,11 @@
 # Changes
 
+## 0.7.0 (2026-12-31)
+
+### New
+
+- A minus in front of a word leaves clips with it out of a search, such as `ace -mirage`.
+
 ## 0.6.0 (2026-12-31)
 
 ### New
