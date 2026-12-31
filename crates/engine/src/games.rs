@@ -214,6 +214,8 @@ const KNOWN: &[(&str, &str)] = &[
     ("hollow_knight.exe", "Hollow Knight"),
     ("celeste.exe", "Celeste"),
     ("deadcells.exe", "Dead Cells"),
+    ("undertale.exe", "Undertale"),
+    ("deltarune.exe", "Deltarune"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.

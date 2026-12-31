@@ -7,6 +7,7 @@
 - Known by name: Dark Souls II, Dark Souls, Armored Core VI and Lies of P.
 - Known by name: Hades and Hades II.
 - Known by name: Hollow Knight, Celeste and Dead Cells.
+- Known by name: Undertale and Deltarune.
 
 ## 0.7.0 (2026-12-31)
 
