@@ -16,6 +16,7 @@
 - Racing games known by name: F1 24, F1 25, DiRT Rally 2.0, Assetto Corsa Competizione, Trackmania and iRacing.
 - Fighting games known by name: Street Fighter 6, Tekken 8, Mortal Kombat 1 and Guilty Gear Strive.
 - Horror games known by name: Resident Evil 2, Resident Evil 4, Resident Evil Village, Outlast 2 and The Outlast Trials.
+- Survival games known by name: 7 Days to Die, Project Zomboid, Conan Exiles, Enshrouded, Grounded and Raft.
 
 ### Faster
 

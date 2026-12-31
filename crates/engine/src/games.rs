@@ -141,6 +141,12 @@ const KNOWN: &[(&str, &str)] = &[
     ("re8.exe", "Resident Evil Village"),
     ("outlast2.exe", "Outlast 2"),
     ("totclient-win64-shipping.exe", "The Outlast Trials"),
+    ("7daystodie.exe", "7 Days to Die"),
+    ("projectzomboid64.exe", "Project Zomboid"),
+    ("conansandbox.exe", "Conan Exiles"),
+    ("enshrouded.exe", "Enshrouded"),
+    ("maine-win64-shipping.exe", "Grounded"),
+    ("raft.exe", "Raft"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
