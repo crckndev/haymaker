@@ -20,6 +20,7 @@
 
 - Clips with “palace” or “place” in their title no longer rank like an ace.
 - Videos named like a device of Windows, such as LPT9, can be exported.
+- A game with a name that Windows forbids for folders gets a folder all the same.
 
 ## 0.6.0 (2026-12-31)
 

@@ -394,7 +394,8 @@ fn folder_name(name: &str) -> String {
         .collect();
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
     let clean = clean.trim_matches('.').trim();
-    if clean.is_empty() {
+    let devices = ["con", "prn", "aux", "nul"];
+    if clean.is_empty() || devices.contains(&clean.to_lowercase().as_str()) {
         "Game".into()
     } else {
         clean.into()
