@@ -12,6 +12,7 @@
 - R in the player goes back to normal speed.
 - “Screenshot that” as a spoken command.
 - “Mark this” as a spoken command.
+- “Save the last minute” as a spoken command.
 
 ### Faster
 
