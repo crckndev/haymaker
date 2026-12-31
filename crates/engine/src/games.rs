@@ -205,7 +205,8 @@ fn recognize(path: &Path, title: &str, rules: &[GameRule]) -> Option<(String, St
     if let Some((_, name)) = KNOWN.iter().find(|(program, _)| *program == small) {
         return Some((key_of(name).to_owned(), (*name).to_owned()));
     }
-    if small == "javaw.exe" && title.starts_with("Minecraft") {
+    let names = ["Minecraft", "Lunar Client", "Badlion"];
+    if small == "javaw.exe" && names.iter().any(|name| title.starts_with(name)) {
         return Some(("Minecraft".into(), "Minecraft".into()));
     }
     if small.ends_with("_gtaprocess.exe") {
