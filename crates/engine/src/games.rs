@@ -449,4 +449,16 @@ mod tests {
         );
         assert_eq!(name(r"C:\cs2.exe", "x", &[rule("cs2.exe", false)]), None);
     }
+
+    #[test]
+    fn known_games_are_there_once_in_small_letters() {
+        for (at, (program, name)) in KNOWN.iter().enumerate() {
+            assert_eq!(*program, program.to_lowercase());
+            assert!(program.ends_with(".exe") && !name.is_empty(), "{program}");
+            assert!(
+                !KNOWN[..at].iter().any(|k| k.0 == *program),
+                "{program} is there twice"
+            );
+        }
+    }
 }
