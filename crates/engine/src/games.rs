@@ -200,6 +200,11 @@ const KNOWN: &[(&str, &str)] = &[
     ("lostark.exe", "Lost Ark"),
     ("eso64.exe", "The Elder Scrolls Online"),
     ("newworld.exe", "New World"),
+    ("fallguys_client_game.exe", "Fall Guys"),
+    ("overcooked2.exe", "Overcooked! 2"),
+    ("content warning.exe", "Content Warning"),
+    ("splitfiction.exe", "Split Fiction"),
+    ("ittakestwo.exe", "It Takes Two"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.

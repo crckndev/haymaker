@@ -24,6 +24,7 @@
 - Games that came from PlayStation known by name: God of War, God of War Ragnarök, Marvel's Spider-Man, Ghost of Tsushima, The Last of Us Part I, Horizon Zero Dawn and Horizon Forbidden West.
 - Open worlds known by name: Skyrim, Fallout 4, Fallout 76, Starfield, Assassin's Creed Valhalla, Assassin's Creed Shadows, S.T.A.L.K.E.R. 2, Monster Hunter Wilds and Monster Hunter: World.
 - Online role-playing games known by name: Genshin Impact, Honkai: Star Rail, Zenless Zone Zero, Final Fantasy XIV, Guild Wars 2, Lost Ark, The Elder Scrolls Online and New World.
+- Games for friends known by name: Fall Guys, Overcooked! 2, Content Warning, Split Fiction and It Takes Two.
 
 ### Faster
 
