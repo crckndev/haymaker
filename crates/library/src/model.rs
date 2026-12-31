@@ -47,6 +47,8 @@ impl Game {
                 "World of Warcraft" => "wow",
                 "Minecraft" => "mc",
                 "Baldur's Gate 3" => "bg3",
+                "Path of Exile" => "poe",
+                "Path of Exile 2" => "poe poe2",
                 _ => "",
             },
         }
