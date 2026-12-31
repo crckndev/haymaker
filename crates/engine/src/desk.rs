@@ -222,6 +222,8 @@ unsafe extern "system" fn on_message(
             let what = long.0 as u32;
             if what == WM_LBUTTONUP {
                 with(|desk| drop(desk.open_window(&[])));
+            } else if what == WM_MBUTTONUP {
+                with(|desk| desk.save_clip(desk.settings.recording.clip, false));
             } else if what == WM_RBUTTONUP {
                 with(Desk::show_menu);
             }

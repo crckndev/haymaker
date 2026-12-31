@@ -14,6 +14,7 @@
 - Ctrl+E in the player opens the export.
 - The / key goes to the search field.
 - F5 reads the library again.
+- A middle click on the tray icon saves a clip.
 
 ### Faster
 
