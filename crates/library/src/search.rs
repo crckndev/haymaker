@@ -129,4 +129,11 @@ mod tests {
         assert_eq!(found(clips(), "ace inferno"), [0; 0]);
         assert_eq!(found(clips(), "ak47 won"), [1, 2]);
     }
+
+    #[test]
+    fn finds_favorites() {
+        let mut liked = clip(1, "Ace");
+        liked.favorite = true;
+        assert_eq!(found(vec![liked, clip(2, "Ace")], "ace favorite"), [1]);
+    }
 }
