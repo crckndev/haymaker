@@ -260,6 +260,9 @@ const OTHERS: &[&str] = &[
     "playnite",
     "updater",
     "benchmark helper",
+    "vortex.exe",
+    "modorganizer",
+    "r2modman",
 ];
 
 /// File names of programs that belong to the games with clips of their own.
