@@ -23,6 +23,7 @@ These parts are written, but were never run on the real thing.
 
 - [ ] A package for winget
 - [ ] Clips by themselves in Rocket League, League of Legends and Dota 2, which have official feeds
+- [ ] Adding a game by hand in the settings
 - [ ] A webcam as a track of its own
 - [ ] Less work for the graphics card. The recorder's own part is about 1% of a GTX 1660 Ti at
       1080p with 60 pictures a second. Most of the rest is Windows' window capture
