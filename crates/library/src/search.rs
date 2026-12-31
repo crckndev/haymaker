@@ -166,4 +166,12 @@ mod tests {
         assert_eq!(clip(1, "Kill from palace").score(), 0);
         assert_eq!(clip(1, "Ace, 1v5").score(), 30);
     }
+
+    #[test]
+    fn knows_short_names_of_games() {
+        let nicknames = |name: &str| Game::from_key(name).nicknames().to_owned();
+        assert!(has_word(&nicknames("Baldur's Gate 3"), "bg3"));
+        assert!(has_word(&nicknames("Path of Exile 2"), "poe2"));
+        assert_eq!(nicknames("Some other game"), "");
+    }
 }
