@@ -38,3 +38,8 @@ letters, and the name to show. Games from the usual stores are found without it,
 ## Adding a short name for the search
 
 They are in `nicknames` in `crates/library/src/model.rs`, in small letters with spaces between them.
+
+## Adding a spoken command
+
+They are in `PHRASES` in `crates/voice/src/lib.rs`, in small letters without signs. Please add them to
+the text in `crates/app/src/settings_page.rs` too, because that is where people read them.
