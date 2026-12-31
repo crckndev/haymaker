@@ -5,6 +5,7 @@
 ### New
 
 - Known by name: Dark Souls II, Dark Souls, Armored Core VI and Lies of P.
+- Known by name: Hades and Hades II.
 
 ## 0.7.0 (2026-12-31)
 

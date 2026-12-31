@@ -209,6 +209,8 @@ const KNOWN: &[(&str, &str)] = &[
     ("darksoulsremastered.exe", "Dark Souls"),
     ("armoredcore6.exe", "Armored Core VI"),
     ("lop-win64-shipping.exe", "Lies of P"),
+    ("hades.exe", "Hades"),
+    ("hades2.exe", "Hades II"),
 ];
 
 /// Folders that only hold games. The name of a game is the folder right inside.
