@@ -9,6 +9,7 @@
 - “Clip the last fifteen seconds” and “bookmark that” as spoken commands.
 - The menu of the tray icon can take a screenshot and mark a moment.
 - The menu of the tray icon opens the folder with your clips.
+- The keys [ and ] play a clip slower and faster.
 
 ### Faster
 

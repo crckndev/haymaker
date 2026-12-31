@@ -28,6 +28,8 @@ actions!(
         Later,
         SecondBack,
         SecondForward,
+        Slower,
+        Faster,
         ToStart,
         ToEnd,
         FrameBack,
@@ -55,6 +57,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("right", Later, on),
         KeyBinding::new("shift-left", SecondBack, on),
         KeyBinding::new("shift-right", SecondForward, on),
+        KeyBinding::new("[", Slower, on),
+        KeyBinding::new("]", Faster, on),
         KeyBinding::new("home", ToStart, on),
         KeyBinding::new("end", ToEnd, on),
         KeyBinding::new(",", FrameBack, on),
@@ -349,6 +353,14 @@ impl Viewer {
         (self.volume, self.muted) = (volume, muted);
         if let Some(engine) = &self.engine {
             engine.set_master(if muted { 0. } else { volume });
+        }
+        cx.notify();
+    }
+
+    fn set_rate(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.rate = index.min(RATES.len() - 1);
+        if let Some(engine) = &self.engine {
+            engine.set_rate(RATES[self.rate]);
         }
         cx.notify();
     }
@@ -650,13 +662,7 @@ impl Viewer {
                     RATES.map(|rate| format!("{rate}×")),
                     Some(self.rate),
                     move |index, _, cx| {
-                        rates.update(cx, |v, cx| {
-                            v.rate = index;
-                            if let Some(engine) = &v.engine {
-                                engine.set_rate(RATES[index]);
-                            }
-                            cx.notify();
-                        });
+                        rates.update(cx, |v, cx| v.set_rate(index, cx));
                     },
                 )
                 .icon("gauge-bold")
@@ -1544,6 +1550,8 @@ impl Render for Viewer {
             .on_action(cx.listener(|v, _: &SecondForward, _, cx| {
                 v.go_to(i64::from(v.position()) + 1000, cx)
             }))
+            .on_action(cx.listener(|v, _: &Slower, _, cx| v.set_rate(v.rate.saturating_sub(1), cx)))
+            .on_action(cx.listener(|v, _: &Faster, _, cx| v.set_rate(v.rate + 1, cx)))
             .on_action(cx.listener(|v, _: &ToStart, _, cx| v.go_to(0, cx)))
             .on_action(cx.listener(|v, _: &ToEnd, _, cx| v.go_to(i64::from(u32::MAX), cx)))
             .on_action(cx.listener(|v, _: &FrameBack, _, cx| v.frame(-1, cx)))
