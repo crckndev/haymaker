@@ -9,6 +9,7 @@
 - Known by name: Hollow Knight, Celeste and Dead Cells.
 - Known by name: Undertale and Deltarune.
 - Known by name: Microsoft Flight Simulator and Microsoft Flight Simulator 2024.
+- Known by name: American Truck Simulator, Farming Simulator 25 and SnowRunner.
 
 ## 0.7.0 (2026-12-31)
 
