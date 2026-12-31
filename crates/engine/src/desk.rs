@@ -1534,6 +1534,7 @@ impl Desk {
         lines.push(Line::Ticked(4, "Pause", self.paused));
         lines.push(Line::Ticked(5, "Microphone off", self.mic_muted));
         lines.push(Line::Break);
+        lines.push(Line::Text(10, "Open the clips folder"));
         lines.push(Line::Text(6, "Settings"));
         lines.push(Line::Text(7, "Quit"));
         match tray.menu(&lines) {
@@ -1547,6 +1548,7 @@ impl Desk {
             7 => unsafe { PostQuitMessage(0) },
             8 => self.screenshot(),
             9 => self.bookmark(),
+            10 => drop(Command::new("explorer.exe").arg(&self.library).spawn()),
             _ => {}
         }
     }
